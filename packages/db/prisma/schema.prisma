@@ -1,0 +1,247 @@
+// Lead Router's tables, in schema lead_router (its own schema in the shared Supabase project).
+// Duplicates are decided here, by unique constraints, before anything is sent anywhere:
+//   InboundMessage (tenantId, channel, externalId)  -> the same message twice is one row (idempotency)
+//   Contact (tenantId, sandboxId, emailNorm) / (…, phoneE164)   -> one person, one contact
+//   Outbox idempotencyKey                           -> each side effect happens once
+// Every table carries tenantId and sandboxId ("" outside the public demo), so demo visitors never see each other.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Channel {
+  form
+  whatsapp
+  email
+}
+
+enum Tier {
+  hot
+  warm
+  cold
+  spam
+}
+
+enum MessageStatus {
+  queued
+  processing
+  done
+  failed
+}
+
+enum StepName {
+  extract
+  dedupe
+  crm
+  sheet
+  notify
+  schedule
+}
+
+enum StepState {
+  pending
+  running
+  done
+  skipped
+  failed
+}
+
+enum OutboxKind {
+  crm
+  sheet
+  slack
+  followup
+}
+
+enum OutboxState {
+  queued
+  sending
+  sent
+  failed
+}
+
+enum FollowupState {
+  scheduled
+  sent
+  stopped
+}
+
+enum CrmMode {
+  mock
+  mirror
+  hubspot
+}
+
+model Tenant {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique
+  name          String
+  scoringRules  String
+  defaultRegion String   @default("US")
+  slackChannel  String   @default("#lead-router-demo")
+  createdAt     DateTime @default(now())
+}
+
+model Sandbox {
+  id            String   @id // the visitor's cookie value
+  tenantId      String   @db.Uuid
+  clockOffsetMs BigInt   @default(0)
+  createdAt     DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model InboundMessage {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @db.Uuid
+  sandboxId  String        @default("")
+  channel    Channel
+  externalId String
+  fromName   String?
+  fromEmail  String?
+  fromPhone  String?
+  body       String
+  receivedAt DateTime
+  status     MessageStatus @default(queued)
+  traceparent String?
+  createdAt  DateTime      @default(now())
+  lead       Lead?
+
+  @@unique([tenantId, sandboxId, channel, externalId])
+  @@index([status, createdAt])
+}
+
+model Contact {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  sandboxId   String    @default("")
+  key         String // lr_key: set at creation, never changed
+  emailNorm   String?
+  phoneE164   String?
+  nameNorm    String?
+  companyNorm String?
+  name        String?
+  company     String?
+  crmId       String?
+  crmDealId   String?
+  repliedAt   DateTime?
+  lastInboundAt DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  leads       Lead[]
+  followups   Followup[]
+
+  @@unique([tenantId, sandboxId, key])
+  @@unique([tenantId, sandboxId, emailNorm])
+  @@unique([tenantId, sandboxId, phoneE164])
+  // Fuzzy candidates: `name_norm % $1` (pg_trgm). The final decision is decideMatch() in packages/core.
+  @@index([nameNorm(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([tenantId, sandboxId, companyNorm])
+}
+
+model Lead {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @db.Uuid
+  sandboxId      String         @default("")
+  messageId      String         @unique @db.Uuid
+  message        InboundMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  contactId      String?        @db.Uuid
+  contact        Contact?       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  extracted      Json?
+  score          Int?
+  tier           Tier?
+  reason         String?
+  suggestedReply String?
+  model          String?
+  merged         Boolean        @default(false)
+  mergedBy       String? // email | phone | fuzzy
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+  steps          LeadStep[]
+
+  @@index([tenantId, sandboxId, createdAt])
+}
+
+model LeadStep {
+  leadId    String    @db.Uuid
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  step      StepName
+  state     StepState @default(pending)
+  attempts  Int       @default(0)
+  startedAt DateTime?
+  doneAt    DateTime?
+  detail    Json?
+
+  @@id([leadId, step])
+}
+
+model Outbox {
+  idempotencyKey String      @id
+  tenantId       String      @db.Uuid
+  sandboxId      String      @default("")
+  kind           OutboxKind
+  state          OutboxState @default(queued)
+  attempts       Int         @default(0)
+  payload        Json
+  providerId     String?
+  lastError      String?
+  sendingSince   DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([kind, state, createdAt])
+}
+
+model Followup {
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @db.Uuid
+  sandboxId String        @default("")
+  contactId String        @db.Uuid
+  contact   Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  n         Int // 1..3 -> day 0, 2, 5
+  dueAt     DateTime
+  state     FollowupState @default(scheduled)
+  text      String
+  sentAt    DateTime?
+  stoppedReason String?
+
+  @@unique([contactId, n])
+  @@index([state, dueAt])
+}
+
+model DeadLetter {
+  id         String    @id @default(uuid()) @db.Uuid
+  jobName    String
+  dedupeId   String
+  payload    Json
+  error      String
+  attempts   Int
+  failedAt   DateTime  @default(now())
+  replayedAt DateTime?
+
+  @@index([replayedAt, failedAt])
+}
+
+model CrmMirror {
+  tenantId   String   @db.Uuid
+  sandboxId  String
+  objectType String // contact | deal
+  key        String // lr_key or lr_contact_key
+  properties Json
+  updatedAt  DateTime @updatedAt
+
+  @@id([tenantId, sandboxId, objectType, key])
+}
+
+model KeyValue {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+  - apps/*
+  - mocks
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - prisma
+  - esbuild
+  - msgpackr-extract

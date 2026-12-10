@@ -1,0 +1,90 @@
+// The edges of the system. The pipeline only talks to these; adapters (BullMQ or QStash, HubSpot or a mirror,
+// real Slack or the mock) are picked by configuration. Ports and adapters, so the demo and the scaled
+// deployment run the same pipeline code.
+import type { InboundMessage, LeadExtraction } from "./schema";
+
+export type JobName = "process-lead" | "crm-sync" | "send-followup";
+export type EnqueueOptions = { dedupeId: string; delayMs?: number };
+
+export interface Queue {
+  enqueue<T extends object>(name: JobName, payload: T, opts: EnqueueOptions): Promise<void>;
+}
+
+export interface Clock {
+  now(): Date;
+}
+export const systemClock: Clock = { now: () => new Date() };
+
+export interface Llm {
+  /** Throws AiUnavailable when no model could answer. */
+  extract(msg: InboundMessage, scoringRules: string): Promise<{ value: LeadExtraction; model: string }>;
+}
+
+export interface Lock {
+  /** Takes every key (already sorted) or none; returns a release function. Throws LockBusy after waitMs. */
+  acquire(keys: string[], opts?: { ttlMs?: number; waitMs?: number }): Promise<() => Promise<void>>;
+}
+export class LockBusy extends Error {}
+
+export interface TokenBucket {
+  /** Waits until `n` tokens are available (shared across every worker), then takes them. */
+  take(n?: number): Promise<void>;
+}
+
+export type CrmContactInput = {
+  key: string; // lr_key
+  email: string | null;
+  phone: string | null;
+  name: string | null;
+  company: string | null;
+  lastInboundAt: string;
+};
+export type CrmDealInput = {
+  contactKey: string;
+  name: string;
+  amount: number | null;
+  currency: string | null;
+  tier: string;
+  score: number;
+  need: string;
+};
+export interface Crm {
+  /** Upserts contacts and their one open deal, and associates them. Idempotent: safe to call again. */
+  upsertBatch(items: { contact: CrmContactInput; deal: CrmDealInput }[]): Promise<{ key: string; contactId: string; dealId: string }[]>;
+}
+
+/** One row of the Sheets mirror; the column order is SHEET_COLUMNS in wire.ts. */
+export type SheetRow = {
+  leadId: string; // channel:externalId, column A
+  receivedAt: string;
+  channel: string;
+  contactKey: string | null; // null for spam (no contact is made)
+  merged: boolean;
+  mergedBy: string | null;
+  name: string | null;
+  company: string | null;
+  need: string;
+  budgetAmount: number | null;
+  budgetCurrency: string | null;
+  timeline: string | null;
+  urgency: string;
+  language: string;
+  score: number;
+  tier: string;
+  reason: string;
+};
+export interface SheetMirror {
+  append(row: SheetRow): Promise<void>;
+  /** For reconciling an append whose outcome is unknown. */
+  has(leadId: string): Promise<boolean>;
+}
+
+export type HotLeadAlert = { leadId: string; contactKey: string; name: string | null; company: string | null; need: string; budget: string | null; score: number; channel: string };
+export interface Notifier {
+  hotLead(alert: HotLeadAlert): Promise<{ id: string }>;
+}
+
+export type FollowupMessage = { followupId: string; n: number; channel: string; to: { email: string | null; phone: string | null }; text: string };
+export interface FollowupSender {
+  send(m: FollowupMessage): Promise<{ id: string }>;
+}

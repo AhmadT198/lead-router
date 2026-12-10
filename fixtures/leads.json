@@ -1,0 +1,226 @@
+{
+  "about": "The shared 20-lead suite. Fake people and businesses only (.example domains, +1 555 01xx numbers). Posted in order to either edition; `extraction` is what the mock LLM answers for that body. `expect` is what both editions must produce.",
+  "leads": [
+    {
+      "id": "F01", "case": "new lead, hot (the demo script message)",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F01", "from": { "name": "Sara Khan", "phone": "15550100101" },
+        "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP." },
+      "extraction": { "name": "Sara Khan", "company": null, "email": null, "phone": "+15550100101",
+        "need": "A website chatbot for a dental clinic.", "budget": { "amount": 2000, "currency": "USD" }, "timeline": "ASAP",
+        "urgency": "high", "language": "en", "score": 86, "reason": "Clear chatbot project with a $2,000 budget and an immediate timeline.",
+        "suggestedReply": "Hi Sara, thanks for reaching out! A chatbot for your dental clinic is right up our street. Could we have a quick call today to go over what it should handle? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100101", "merged": false, "tier": "hot" }
+    },
+    {
+      "id": "F02", "case": "exact re-send of F01 (same WhatsApp message id)",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F01", "from": { "name": "Sara Khan", "phone": "15550100101" },
+        "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP." },
+      "expect": { "duplicate": true }
+    },
+    {
+      "id": "F03", "case": "same person, second channel (form, same phone) -> merged, contact gains email + company",
+      "message": { "channel": "form", "externalId": "form-6f1c2a90-F03", "from": { "name": "Sarah Khan", "email": "sarah@brightsmile-dental.example", "phone": "+1 (555) 010-0101" },
+        "body": "Following up on my WhatsApp message. We're Bright Smile Dental, 3 clinics. The chatbot should book appointments and answer insurance questions." },
+      "extraction": { "name": "Sarah Khan", "company": "Bright Smile Dental", "email": "sarah@brightsmile-dental.example", "phone": "+1 (555) 010-0101",
+        "need": "A chatbot that books appointments and answers insurance questions for a 3-clinic dental practice.", "budget": null, "timeline": null,
+        "urgency": "medium", "language": "en", "score": 82, "reason": "Named multi-clinic practice with a well-defined chatbot scope, following up quickly.",
+        "suggestedReply": "Hi Sarah, great to hear more about Bright Smile Dental! Booking and insurance questions are exactly what a chatbot does well. When would suit you for a short call? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100101", "merged": true, "mergedBy": "phone", "tier": "hot" }
+    },
+    {
+      "id": "F04", "case": "new lead by email, warm",
+      "message": { "channel": "email", "externalId": "gmail-18c4F04", "from": { "name": "Marco Rossi", "email": "marco@rossi-realty.example" },
+        "body": "Hello, we're Rossi Realty and need a lead-capture website for our real estate agency. Budget €5,000, launching in Q1." },
+      "extraction": { "name": "Marco Rossi", "company": "Rossi Realty", "email": "marco@rossi-realty.example", "phone": null,
+        "need": "A lead-capture website for a real estate agency.", "budget": { "amount": 5000, "currency": "EUR" }, "timeline": "Q1",
+        "urgency": "medium", "language": "en", "score": 72, "reason": "Good fit and budget, but the timeline is a few months out.",
+        "suggestedReply": "Hi Marco, thanks for getting in touch! A lead-capture site for Rossi Realty sounds like a great project. Could you share a couple of sites you like? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "marco@rossi-realty.example", "merged": false, "tier": "warm" }
+    },
+    {
+      "id": "F05", "case": "new lead, missing budget and timeline",
+      "message": { "channel": "form", "externalId": "form-0b7d11e4-F05", "from": { "name": "Priya Nair", "email": "priya@lumen-yoga.example" },
+        "body": "Could you set up online booking and reminder emails for my small yoga studio, Lumen Yoga? Not sure about budget yet." },
+      "extraction": { "name": "Priya Nair", "company": "Lumen Yoga", "email": "priya@lumen-yoga.example", "phone": null,
+        "need": "Online booking with reminder emails for a small yoga studio.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 48, "reason": "Clear need we build, but no budget or timeline yet.",
+        "suggestedReply": "Hi Priya, thanks for reaching out! Online booking with reminders is something we set up often. Would a short call this week help us scope it? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "priya@lumen-yoga.example", "merged": false, "tier": "warm" }
+    },
+    {
+      "id": "F06", "case": "new lead by WhatsApp, no email, no budget, urgent",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F06", "from": { "name": "Jamal", "phone": "15550100202" },
+        "body": "need my shopify store fixed asap, checkout is broken and im losing sales today!!" },
+      "extraction": { "name": "Jamal", "company": null, "email": null, "phone": "+15550100202",
+        "need": "Fix a broken Shopify checkout.", "budget": null, "timeline": "today",
+        "urgency": "high", "language": "en", "score": 78, "reason": "Urgent, revenue-impacting fix we can do right away, though no budget was given.",
+        "suggestedReply": "Hi Jamal, sorry to hear checkout is down! We can take a look today. Could you send your store URL? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100202", "merged": false, "tier": "hot" }
+    },
+    {
+      "id": "F07", "case": "exact re-send of F04 (same Gmail message id)",
+      "message": { "channel": "email", "externalId": "gmail-18c4F04", "from": { "name": "Marco Rossi", "email": "marco@rossi-realty.example" },
+        "body": "Hello, we're Rossi Realty and need a lead-capture website for our real estate agency. Budget €5,000, launching in Q1." },
+      "expect": { "duplicate": true }
+    },
+    {
+      "id": "F08", "case": "spam by WhatsApp",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F08", "from": { "name": "Promo", "phone": "15550100999" },
+        "body": "Get 10,000 real followers for only $9!!! Limited offer, click bit.ly/fake-promo" },
+      "extraction": { "name": null, "company": null, "email": null, "phone": "+15550100999",
+        "need": "Unsolicited offer to sell social media followers.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 1, "reason": "Unsolicited sales offer, not an inquiry.",
+        "suggestedReply": "", "isSpam": true },
+      "expect": { "duplicate": false, "contact": null, "tier": "spam" }
+    },
+    {
+      "id": "F09", "case": "spam by email",
+      "message": { "channel": "email", "externalId": "gmail-18c4F09", "from": { "name": "Rank Fast", "email": "seo@rank-fast.example" },
+        "body": "Dear website owner, we guarantee page 1 on Google in 7 days. Reply YES for a free audit." },
+      "extraction": { "name": null, "company": "Rank Fast", "email": "seo@rank-fast.example", "phone": null,
+        "need": "Unsolicited SEO services offer.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 2, "reason": "Cold SEO pitch, not an inquiry.",
+        "suggestedReply": "", "isSpam": true },
+      "expect": { "duplicate": false, "contact": null, "tier": "spam" }
+    },
+    {
+      "id": "F10", "case": "Arabic, warm (just under hot)",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F10", "from": { "name": "Layla Haddad", "phone": "15550100303" },
+        "body": "مرحبا، أنا ليلى من مطعم زيتون في دبي. نحتاج تطبيق حجز لمطعمنا، الميزانية حوالي 3000 دولار، خلال شهر." },
+      "extraction": { "name": "Layla Haddad", "company": "Zaitoun Restaurant", "email": null, "phone": "+15550100303",
+        "need": "A table-booking app for a restaurant in Dubai.", "budget": { "amount": 3000, "currency": "USD" }, "timeline": "within a month",
+        "urgency": "medium", "language": "ar", "score": 74, "reason": "Defined booking project with a budget and a one-month timeline.",
+        "suggestedReply": "مرحبا ليلى، شكرا لتواصلك مع Pixel & Pine Studio! يسعدنا مساعدتكم في تطبيق الحجز لمطعم زيتون. هل يناسبك اتصال قصير هذا الأسبوع؟",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100303", "merged": false, "tier": "warm" }
+    },
+    {
+      "id": "F11", "case": "Spanish, hot",
+      "message": { "channel": "form", "externalId": "form-9a3e5c27-F11", "from": { "name": "Diego Fernández", "email": "diego@cafe-luna.example" },
+        "body": "Hola, somos Café Luna. Queremos un chatbot de WhatsApp para recibir pedidos. Presupuesto 1.500 USD, para el próximo mes." },
+      "extraction": { "name": "Diego Fernández", "company": "Café Luna", "email": "diego@cafe-luna.example", "phone": null,
+        "need": "A WhatsApp chatbot that takes orders for a café.", "budget": { "amount": 1500, "currency": "USD" }, "timeline": "next month",
+        "urgency": "medium", "language": "es", "score": 76, "reason": "Clear chatbot project at our minimum budget with a near-term timeline.",
+        "suggestedReply": "¡Hola Diego, gracias por escribirnos! Un chatbot de pedidos para Café Luna es justo lo que hacemos. ¿Te viene bien una llamada corta esta semana? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "diego@cafe-luna.example", "merged": false, "tier": "hot" }
+    },
+    {
+      "id": "F12", "case": "double-submitted form (same form id) ",
+      "message": { "channel": "form", "externalId": "form-9a3e5c27-F11", "from": { "name": "Diego Fernández", "email": "diego@cafe-luna.example" },
+        "body": "Hola, somos Café Luna. Queremos un chatbot de WhatsApp para recibir pedidos. Presupuesto 1.500 USD, para el próximo mes." },
+      "expect": { "duplicate": true }
+    },
+    {
+      "id": "F13", "case": "same person, new message (email) -> merged",
+      "message": { "channel": "email", "externalId": "gmail-18c4F13", "from": { "name": "Marco Rossi", "email": "marco@rossi-realty.example" },
+        "body": "Also, could you add a WhatsApp chat widget to the site? Happy to raise the budget to €6,500." },
+      "extraction": { "name": "Marco Rossi", "company": null, "email": "marco@rossi-realty.example", "phone": null,
+        "need": "Add a WhatsApp chat widget to the planned real estate website.", "budget": { "amount": 6500, "currency": "EUR" }, "timeline": null,
+        "urgency": "medium", "language": "en", "score": 78, "reason": "Returning lead expanding scope and raising the budget.",
+        "suggestedReply": "Hi Marco, a WhatsApp widget is a great addition. We'll fold it into the proposal. – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "marco@rossi-realty.example", "merged": true, "mergedBy": "email", "tier": "hot" }
+    },
+    {
+      "id": "F14", "case": "same person, new message (WhatsApp) -> merged",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F14", "from": { "name": "Jamal", "phone": "15550100202" },
+        "body": "any update?? still broken" },
+      "extraction": { "name": "Jamal", "company": null, "email": null, "phone": "+15550100202",
+        "need": "Follow-up on fixing the broken Shopify checkout.", "budget": null, "timeline": null,
+        "urgency": "high", "language": "en", "score": 80, "reason": "Repeat urgent follow-up on a revenue-impacting issue.",
+        "suggestedReply": "Hi Jamal, we're on it. Could you send your store URL so we can start right away? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100202", "merged": true, "mergedBy": "phone", "tier": "hot" }
+    },
+    {
+      "id": "F15", "case": "fuzzy match: 'Sarah Khan' with a new email at the same company -> merged into F01's contact",
+      "message": { "channel": "email", "externalId": "gmail-18c4F15", "from": { "name": "Sarah Khan", "email": "s.khan@brightsmile-dental.example" },
+        "body": "Quick question from Sarah Khan at Bright Smile Dental: can the chatbot answer patients in Arabic too?" },
+      "extraction": { "name": "Sarah Khan", "company": "Bright Smile Dental", "email": "s.khan@brightsmile-dental.example", "phone": null,
+        "need": "Check whether the chatbot can answer patients in Arabic.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 60, "reason": "Existing prospect asking a scoping question.",
+        "suggestedReply": "Hi Sarah, yes, the chatbot can answer in Arabic and English. – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "+15550100101", "merged": true, "mergedBy": "fuzzy", "tier": "warm" }
+    },
+    {
+      "id": "F16", "case": "new lead, non-US phone",
+      "message": { "channel": "form", "externalId": "form-44e0b8d2-F16", "from": { "name": "Tom Becker", "email": "tom@becker-bikes.example", "phone": "+49 30 1234567" },
+        "body": "We'd like a website refresh for our bike shop, Becker Bikes. Budget 8000 EUR, timeline is flexible." },
+      "extraction": { "name": "Tom Becker", "company": "Becker Bikes", "email": "tom@becker-bikes.example", "phone": "+49 30 1234567",
+        "need": "A website refresh for a bike shop.", "budget": { "amount": 8000, "currency": "EUR" }, "timeline": "flexible",
+        "urgency": "low", "language": "en", "score": 65, "reason": "Good budget and fit, but no time pressure.",
+        "suggestedReply": "Hi Tom, thanks for thinking of us for Becker Bikes! Could you share your current site and what you'd like to change? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "tom@becker-bikes.example", "merged": false, "tier": "warm" }
+    },
+    {
+      "id": "F17", "case": "same person, second channel (WhatsApp, new number) -> fuzzy merge by name + company, contact gains phone",
+      "message": { "channel": "whatsapp", "externalId": "wamid.F17", "from": { "name": "Priya Nair", "phone": "15550100404" },
+        "body": "Hi, it's Priya from Lumen Yoga. I sent the booking form earlier; WhatsApp is easier for me." },
+      "extraction": { "name": "Priya Nair", "company": "Lumen Yoga", "email": null, "phone": "+15550100404",
+        "need": "Follow-up on online booking for a yoga studio; prefers WhatsApp.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 50, "reason": "Engaged prospect, still no budget or timeline.",
+        "suggestedReply": "Hi Priya, WhatsApp works for us too! When suits you for a quick chat? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "priya@lumen-yoga.example", "merged": true, "mergedBy": "fuzzy", "tier": "warm" }
+    },
+    {
+      "id": "F18", "case": "new lead, almost nothing given -> cold",
+      "message": { "channel": "email", "externalId": "gmail-18c4F18", "from": { "name": "Ana", "email": "ana.k@mailbox.example" },
+        "body": "How much for a website?" },
+      "extraction": { "name": "Ana", "company": null, "email": "ana.k@mailbox.example", "phone": null,
+        "need": "A price for a website.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 25, "reason": "Vague request with no business, budget or timeline.",
+        "suggestedReply": "Hi Ana, thanks for asking! Prices depend on what the site needs. Could you tell us a bit about your business? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "ana.k@mailbox.example", "merged": false, "tier": "cold" }
+    },
+    {
+      "id": "F19", "case": "new lead, hottest",
+      "message": { "channel": "form", "externalId": "form-c2d9f310-F19", "from": { "name": "Kenji Watanabe", "email": "kenji@watanabe-law.example" },
+        "body": "Our law firm, Watanabe Law, needs client-intake automation connected to a CRM. Budget $12k, we'd like to start in 2 weeks." },
+      "extraction": { "name": "Kenji Watanabe", "company": "Watanabe Law", "email": "kenji@watanabe-law.example", "phone": null,
+        "need": "Client-intake automation connected to a CRM for a law firm.", "budget": { "amount": 12000, "currency": "USD" }, "timeline": "start in 2 weeks",
+        "urgency": "high", "language": "en", "score": 92, "reason": "Large, well-defined automation project with budget and a near start date.",
+        "suggestedReply": "Hi Kenji, thanks for reaching out! Client-intake automation is one of our specialties. Are you free for a call tomorrow? – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "kenji@watanabe-law.example", "merged": false, "tier": "hot" }
+    },
+    {
+      "id": "F20", "case": "same person, new message (email reply) -> merged",
+      "message": { "channel": "email", "externalId": "gmail-18c4F20", "from": { "name": "Tom Becker", "email": "tom@becker-bikes.example" },
+        "body": "Thanks! Could you send a rough quote and a couple of example sites?" },
+      "extraction": { "name": "Tom Becker", "company": null, "email": "tom@becker-bikes.example", "phone": null,
+        "need": "A rough quote and example sites for the bike-shop website refresh.", "budget": null, "timeline": null,
+        "urgency": "low", "language": "en", "score": 55, "reason": "Engaged prospect asking for a quote.",
+        "suggestedReply": "Hi Tom, happy to! We'll send a rough quote and examples shortly. – Pixel & Pine Studio",
+        "isSpam": false },
+      "expect": { "duplicate": false, "contact": "tom@becker-bikes.example", "merged": true, "mergedBy": "email", "tier": "warm" }
+    }
+  ],
+  "totals": {
+    "messages": 20,
+    "duplicates": 3,
+    "leads": 17,
+    "spam": 2,
+    "contacts": 9,
+    "hubspotContacts": 9,
+    "hubspotDeals": 9,
+    "slackAlerts": 7,
+    "sheetRows": 17,
+    "followups": {
+      "about": "One sequence per new contact (day 0, 2, 5). Any later message from that contact is a reply and stops what is left.",
+      "stoppedContacts": ["+15550100101", "marco@rossi-realty.example", "+15550100202", "priya@lumen-yoga.example", "tom@becker-bikes.example"],
+      "runningContacts": ["+15550100303", "diego@cafe-luna.example", "ana.k@mailbox.example", "kenji@watanabe-law.example"],
+      "sent": 17,
+      "stopped": 10
+    }
+  }
+}

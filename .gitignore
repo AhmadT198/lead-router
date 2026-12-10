@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.tmp/
+load/out/
+n8n/.data/
+suite/out/
+packages/db/src/generated/

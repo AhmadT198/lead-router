@@ -1,0 +1,32 @@
+{
+  "name": "lead-router",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "env:bootstrap": "tsx scripts/bootstrap-env.ts",
+    "infra:up": "docker compose -f infra/docker-compose.yml --env-file .env up -d --wait postgres redis redis-http",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "schema:json": "tsx packages/core/scripts/write-schema.ts",
+    "mocks": "tsx --env-file-if-exists=.env mocks/src/main.ts",
+    "suite": "tsx --env-file-if-exists=.env suite/run.ts",
+    "n8n:build": "tsx n8n/build.ts",
+    "n8n:setup": "tsx --env-file=.env n8n/setup.ts",
+    "n8n:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile n8n up -d n8n"
+  },
+  "dependencies": {
+    "@lr/core": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The sender's name as they give it, or null"
+    },
+    "company": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Their business or organisation, or null"
+    },
+    "email": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 320
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "An email address written in the message, or null"
+    },
+    "phone": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 40
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A phone number written in the message, or null"
+    },
+    "need": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "What they want, in one short English sentence"
+    },
+    "budget": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": "number",
+              "minimum": 0
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 3,
+              "description": "ISO 4217, e.g. USD"
+            }
+          },
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only if they state a figure; null otherwise"
+    },
+    "timeline": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 100
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When they want it, in their terms (e.g. 'ASAP', 'Q1'), or null"
+    },
+    "urgency": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 10,
+      "description": "BCP-47 code of the message's language, e.g. en, ar, es"
+    },
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Fit and intent, 0-100, by the business's rules"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "One sentence: why this score"
+    },
+    "suggestedReply": {
+      "type": "string",
+      "maxLength": 600,
+      "description": "A short first reply in the sender's language"
+    },
+    "isSpam": {
+      "type": "boolean",
+      "description": "True for unsolicited offers, scams, or messages that are not an inquiry"
+    }
+  },
+  "required": [
+    "name",
+    "company",
+    "email",
+    "phone",
+    "need",
+    "budget",
+    "timeline",
+    "urgency",
+    "language",
+    "score",
+    "reason",
+    "suggestedReply",
+    "isSpam"
+  ],
+  "additionalProperties": false
+}

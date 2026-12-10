@@ -1,0 +1,66 @@
+{
+  "id": "lrErrorWorkflow01",
+  "name": "Lead Router (n8n edition) – errors",
+  "nodes": [
+    {
+      "id": "5e1d0000-0000-4000-8000-000000000800",
+      "name": "On error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5e1d0000-0000-4000-8000-000000000801",
+      "name": "Alert in Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lvYY89prBEyqGc66",
+          "name": "Slack bot token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LR_SLACK_BASE_URL }}/chat.postMessage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $env.LR_SLACK_ALERTS_CHANNEL, text: \"Lead Router (n8n) failed at \\\"\" + $json.execution.lastNodeExecuted + \"\\\": \" + $json.execution.error.message + \" · execution \" + $json.execution.id }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "On error": {
+      "main": [
+        [
+          {
+            "node": "Alert in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
