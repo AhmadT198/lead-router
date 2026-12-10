@@ -8,6 +8,7 @@ import { sendFollowup } from "./followups";
 import { deadLetter, processLead } from "./jobs";
 import { queue } from "./queue";
 import { sweepFollowups, sweepStuck } from "./sweep";
+import { metrics } from "./telemetry";
 
 const handlers: Record<string, (p: Record<string, unknown>) => Promise<unknown>> = {
   "process-lead": (p) => processLead(String(p.messageId)),
@@ -27,8 +28,11 @@ export async function jobPost(req: Request, name: string): Promise<Response> {
   try { payload = JSON.parse(raw) as Record<string, unknown>; } catch { return json(400, { ok: false, error: "not JSON" }); }
   const retried = Number(req.headers.get("upstash-retried") ?? 0);
   try {
-    return json(200, { ok: true, result: await handler(payload) });
+    const result = await handler(payload);
+    metrics.jobs.inc({ queue: name, result: "ok" });
+    return json(200, { ok: true, result });
   } catch (e) {
+    metrics.jobs.inc({ queue: name, result: "error" });
     const err = e instanceof Error ? e : new Error(String(e));
     if (retried >= c.QSTASH_RETRIES) {
       // dedupeId as BullMQ records it (the job's own id), so a replay re-sends with the same key.

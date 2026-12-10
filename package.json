@@ -12,6 +12,7 @@
     "google:sheet": "tsx --env-file=.env scripts/google-sheet.ts",
     "real:smoke": "tsx --env-file=.env scripts/real-smoke.ts",
     "infra:up": "docker compose -f infra/docker-compose.yml --env-file .env up -d --wait postgres redis redis-http",
+    "obs:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile obs up -d jaeger prometheus grafana",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",

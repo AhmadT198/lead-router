@@ -5,6 +5,7 @@ import type { Crm, FollowupSender, Llm, Lock, Notifier, SheetMirror } from "@lr/
 import { ChainLlm, HttpFollowupSender, HubSpotCrm, RedisLock, RollingLimiter, SheetsMirror, SlackNotifier } from "@lr/adapters";
 import { config } from "./config";
 import { googleAccessToken } from "./google";
+import { metrics } from "./telemetry";
 
 export type Deps = {
   llm: Llm; crm: Crm; notifier: Notifier & { alreadyPosted?: (leadId: string) => Promise<string | null> };
@@ -20,7 +21,7 @@ export function getDeps(): Deps {
   if (deps) return deps;
   const c = config();
   const redis = new Redis(c.REDIS_URL, { maxRetriesPerRequest: 3 });
-  const hubspotLimiter = new RollingLimiter(redis, `${c.REDIS_PREFIX}:hubspot:window`, c.HUBSPOT_REQUESTS_PER_10S, 10_000);
+  const hubspotLimiter = new RollingLimiter(redis, `${c.REDIS_PREFIX}:hubspot:window`, c.HUBSPOT_REQUESTS_PER_10S, 10_000, () => metrics.hubspotWaits.inc());
   const mock = (real: boolean, token: string) => (real ? token : "mock-token");
   const specs = c.AI_MODE === "mock" ? ["mock:mock"] : c.LLM_CHAIN.split(",").map((s) => s.trim()).filter(Boolean);
   deps = {
@@ -28,7 +29,7 @@ export function getDeps(): Deps {
     hubspotLimiter,
     lock: new RedisLock(redis),
     llm: new ChainLlm({ specs, keys: { google: c.GOOGLE_API_KEY, nvidia: c.NVIDIA_API_KEY, openrouter: c.OPENROUTER_API_KEY, mockBaseUrl: c.MOCK_BASE_URL } }),
-    crm: new HubSpotCrm({ baseUrl: c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter }),
+    crm: new HubSpotCrm({ baseUrl: c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter, onStatus: (st) => metrics.hubspotRequests.inc({ status: String(st) }) }),
     // Real mode talks to the real API whatever *_BASE_URL says (those point at the mocks in .env).
     notifier: new SlackNotifier({
       baseUrl: c.SLACK_MODE === "real" ? "https://slack.com/api" : c.SLACK_BASE_URL, token: mock(c.SLACK_MODE === "real", c.SLACK_BOT_TOKEN), channel: c.SLACK_CHANNEL, channelId: c.SLACK_CHANNEL_ID,

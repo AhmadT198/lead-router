@@ -12,6 +12,7 @@ import { config } from "./config";
 import { getDeps } from "./deps";
 import { sendOnce } from "./outbox";
 import { queue } from "./queue";
+import { contextFrom, currentTraceparent, metrics, withSpan } from "./telemetry";
 import { tenantById, type TenantInfo } from "./tenant";
 
 type StepName = "extract" | "dedupe" | "crm" | "notify" | "schedule" | "sheet";
@@ -25,7 +26,10 @@ const loadMessage = (id: string) => db().inboundMessage.findUnique({ where: { id
 /** Runs a step unless it already finished. `fn` returns "skipped" or a detail object for the timeline. */
 async function step(leadId: string, name: StepName, fn: () => Promise<object | "skipped">) {
   const s = await db().leadStep.findUnique({ where: { leadId_step: { leadId, step: name } } });
-  if (s && (s.state === "done" || s.state === "skipped")) return;
+  if (s && (s.state === "done" || s.state === "skipped")) { metrics.steps.inc({ step: name, result: "already-done" }); return; }
+  return withSpan(`step ${name}`, { "lr.lead_id": leadId, "lr.step": name }, () => runStep(leadId, name, fn));
+}
+async function runStep(leadId: string, name: StepName, fn: () => Promise<object | "skipped">) {
   await db().leadStep.upsert({
     where: { leadId_step: { leadId, step: name } },
     create: { leadId, step: name, state: "running", attempts: 1, startedAt: new Date() },
@@ -37,8 +41,10 @@ async function step(leadId: string, name: StepName, fn: () => Promise<object | "
       where: { leadId_step: { leadId, step: name } },
       data: r === "skipped" ? { state: "skipped", doneAt: new Date() } : { state: "done", doneAt: new Date(), detail: r as Prisma.InputJsonValue },
     });
+    metrics.steps.inc({ step: name, result: r === "skipped" ? "skipped" : "done" });
   } catch (e) {
     await db().leadStep.update({ where: { leadId_step: { leadId, step: name } }, data: { state: "failed", detail: { error: String((e as Error).message ?? e).slice(0, 500) } } }).catch(() => undefined);
+    metrics.steps.inc({ step: name, result: "failed" });
     throw e;
   }
 }
@@ -54,6 +60,12 @@ export async function runLead(messageId: string): Promise<RunResult> {
   const msg = await loadMessage(messageId);
   if (!msg) return { messageId, outcome: "missing" };
   if (msg.status === "done") return { messageId, outcome: "already-done" };
+  // Continue the trace the webhook started (stored on the row), whichever queue brought the job here.
+  return withSpan("process lead", { "lr.message_id": messageId, "lr.channel": msg.channel }, () => processMessage(msg), { parent: contextFrom(msg.traceparent) });
+}
+
+async function processMessage(msg: MessageRow): Promise<RunResult> {
+  const messageId = msg.id;
   const tenant = await tenantById(msg.tenantId);
   if (!tenant) throw new Error(`tenant ${msg.tenantId} not found`);
   await db().inboundMessage.update({ where: { id: messageId }, data: { status: "processing" } });
@@ -64,6 +76,8 @@ export async function runLead(messageId: string): Promise<RunResult> {
   await step(id, "extract", async () => {
     const { value, model } = await getDeps().llm.extract(wire, tenant.scoringRules);
     const tier = tierOf(value);
+    metrics.llmCalls.inc({ model });
+    metrics.llmCost.inc(0); // the free tiers and the mock cost nothing; the counter is here so paid models can add to it
     await db().lead.update({ where: { id }, data: { extracted: value as object, score: value.score, tier, reason: value.reason, suggestedReply: value.suggestedReply, model } });
     return { model, score: value.score, tier };
   });
@@ -85,6 +99,7 @@ export async function runLead(messageId: string): Promise<RunResult> {
     db().lead.update({ where: { id }, data: { completedAt: new Date() } }),
     db().inboundMessage.update({ where: { id: messageId }, data: { status: "done" } }),
   ]);
+  metrics.leadE2e.observe({ tier: l.tier ?? "unknown" }, (Date.now() - msg.createdAt.getTime()) / 1000);
   return { messageId, outcome: "processed", leadId: id, tier: l.tier ?? undefined };
 }
 
@@ -106,7 +121,7 @@ async function dedupe(l: LeadRow, msg: MessageRow, tenant: TenantInfo, who: Iden
     const now = new Date();
     // One transaction: the contact and the lead's link to it land together, so a retry never re-counts this
     // message as a "reply" from a contact it created itself.
-    return await db().$transaction(async (tx) => {
+    const linked = await db().$transaction(async (tx) => {
       let contactId: string;
       if (match) {
         const c = await tx.contact.findUniqueOrThrow({ where: { id: match.contactId } });
@@ -131,6 +146,8 @@ async function dedupe(l: LeadRow, msg: MessageRow, tenant: TenantInfo, who: Iden
       await tx.lead.update({ where: { id: l.id }, data: { contactId, merged: !!match, mergedBy: match?.by ?? null } });
       return { contactId, merged: !!match, mergedBy: match?.by ?? null, ...(match?.score ? { similarity: match.score } : {}) };
     });
+    if (match) metrics.duplicates.inc({ kind: `merged-${match.by}` }); // counted after commit, so a rolled-back try isn't
+    return linked;
   } finally {
     await release();
   }
@@ -161,7 +178,7 @@ async function crm(l: LeadRow, who: Identity, x: LeadExtraction) {
   // Batched: the crm-batch loop sends up to 100 of these in three requests (see crm-batch.ts).
   await db().outbox.upsert({
     where: { idempotencyKey: `crm:${l.id}` },
-    create: { idempotencyKey: `crm:${l.id}`, kind: "crm", tenantId: l.tenantId, sandboxId: l.sandboxId, payload: { contactId: c.id, deal } },
+    create: { idempotencyKey: `crm:${l.id}`, kind: "crm", tenantId: l.tenantId, sandboxId: l.sandboxId, payload: { contactId: c.id, deal, traceparent: currentTraceparent() ?? null } },
     update: {},
   });
   return { mode: "batch", queued: true };

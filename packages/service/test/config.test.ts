@@ -9,6 +9,7 @@ describe("config", () => {
   });
   it("refuses it, and local-default secrets, on any public deployment", () => {
     expect(() => parseConfig({ ...base, VERCEL_ENV: "preview", ALLOW_SANDBOX_HEADER: "1" })).toThrow(/ALLOW_SANDBOX_HEADER/);
+    expect(() => parseConfig({ ...base, VERCEL_ENV: "preview", METRICS: "1" })).toThrow(/METRICS/);
     expect(() => parseConfig({ ...base, DEPLOY_ENV: "public", WHATSAPP_APP_SECRET: "local-only-whatsapp-secret-change-me" })).toThrow(/WHATSAPP_APP_SECRET/);
     expect(() => parseConfig({ ...base, VERCEL_ENV: "production", INTAKE_TOKEN: "" })).toThrow(/INTAKE_TOKEN/);
   });

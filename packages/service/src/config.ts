@@ -66,6 +66,11 @@ const Env = z.object({
   GMAIL_BASE_URL: z.string().default("http://localhost:4010/gmail"),
   GMAIL_LABEL: z.string().default("Leads"),
   WHATSAPP_PHONE_NUMBER_ID: z.string().default(""),
+  // ---- Observability (tracing reads OTEL_EXPORTER_OTLP_ENDPOINT itself, see tracing.ts) ----
+  /** The web app's /api/metrics: off by default (on Vercel each instance would report only itself). */
+  METRICS: z.enum(["0", "1"]).default("0"),
+  /** The worker's /metrics port; 0 turns it off. */
+  METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
 });
 export type Config = z.infer<typeof Env>;
 
@@ -85,6 +90,8 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
   // runs are production builds too, and the load tests need the sandbox header there.
   if (isPublicDeploy(env)) {
     if (c.ALLOW_SANDBOX_HEADER === "1") throw new Error("Bad configuration: ALLOW_SANDBOX_HEADER must be 0 in production");
+    // /api/metrics has no login and each scrape queries Postgres and Redis: never on a public deploy.
+    if (c.METRICS === "1") throw new Error("Bad configuration: METRICS must be 0 on a public deploy");
     for (const k of ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"] as const) {
       if (c[k].startsWith("local-only")) throw new Error(`Bad configuration: ${k} is the local default`);
     }

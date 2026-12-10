@@ -39,6 +39,15 @@ export class BullMqQueue implements Queue {
   async enqueue<T extends object>(name: JobName, payload: T, opts: EnqueueOptions): Promise<void> {
     await this.queue(name).add(name, payload, { jobId: opts.dedupeId, delay: opts.delayMs && opts.delayMs > 0 ? opts.delayMs : undefined });
   }
+  /** Jobs per state, for the queue-depth gauge. */
+  async counts(names: JobName[]): Promise<{ queue: string; state: string; n: number }[]> {
+    const out: { queue: string; state: string; n: number }[] = [];
+    for (const name of names) {
+      const c = await this.queue(name).getJobCounts("waiting", "active", "delayed", "failed", "prioritized");
+      for (const [state, n] of Object.entries(c)) out.push({ queue: name, state, n });
+    }
+    return out;
+  }
   async close() {
     await Promise.all([...this.queues.values()].map((q) => q.close()));
     await this.connection.quit();

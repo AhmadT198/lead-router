@@ -1,0 +1,13 @@
+# Local Prometheus (compose profile "obs"). Scrapes every 5 s so a short suite run still draws lines.
+global: { scrape_interval: 5s, evaluation_interval: 5s }
+scrape_configs:
+  # A worker started on the host (pnpm --filter @lr/worker start), metrics on :9464.
+  - job_name: worker-host
+    static_configs: [{ targets: ["host.docker.internal:9464"] }]
+  # Workers run inside compose (the load tests scale these): every replica behind the name "worker".
+  - job_name: worker
+    dns_sd_configs: [{ names: ["worker"], type: A, port: 9464, refresh_interval: 5s }]
+  # The web app on the host, when started with METRICS=1.
+  - job_name: web
+    metrics_path: /api/metrics
+    static_configs: [{ targets: ["host.docker.internal:3000"] }]

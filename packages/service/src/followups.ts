@@ -5,10 +5,19 @@
 import { db } from "@lr/db";
 import { getDeps } from "./deps";
 import { sendOnce } from "./outbox";
+import { metrics, withSpan } from "./telemetry";
 
 export type FollowupResult = { followupId: string; outcome: "sent" | "stopped" | "not-scheduled" | "missing" | string };
 
-export async function sendFollowup(followupId: string): Promise<FollowupResult> {
+export function sendFollowup(followupId: string): Promise<FollowupResult> {
+  return withSpan("send followup", { "lr.followup_id": followupId }, async () => {
+    const r = await sendIt(followupId);
+    metrics.followups.inc({ outcome: r.outcome });
+    return r;
+  });
+}
+
+async function sendIt(followupId: string): Promise<FollowupResult> {
   const f = await db().followup.findUnique({ where: { id: followupId }, include: { contact: { select: { repliedAt: true } } } });
   if (!f) return { followupId, outcome: "missing" };
   if (f.state !== "scheduled") return { followupId, outcome: "not-scheduled" };

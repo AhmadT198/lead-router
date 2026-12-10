@@ -7,10 +7,11 @@ import { db } from "@lr/db";
 import type { CrmDealInput } from "@lr/core";
 import { getDeps } from "./deps";
 import { crmContact } from "./pipeline";
+import { contextFrom, linkFrom, withSpan } from "./telemetry";
 
 const STALE_MS = 60_000;
 const MAX_ATTEMPTS = 10;
-type Picked = { idempotencyKey: string; payload: { contactId: string; deal: CrmDealInput }; attempts: number; createdAt: Date };
+type Picked = { idempotencyKey: string; payload: { contactId: string; deal: CrmDealInput; traceparent?: string | null }; attempts: number; createdAt: Date };
 
 export async function syncCrmBatch(limit = 100): Promise<number> {
   const picked = await db().$queryRaw<Picked[]>`
@@ -24,6 +25,13 @@ export async function syncCrmBatch(limit = 100): Promise<number> {
   if (!picked.length) return 0;
   // Oldest first, so when one contact has several leads in the batch the newest deal wins.
   picked.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  // The batch's span joins the oldest lead's trace (so a lone lead's trace runs webhook -> HubSpot) and links the rest.
+  const [first, ...rest] = picked;
+  const links = rest.flatMap((p) => { const l = linkFrom(p.payload.traceparent); return l ? [l] : []; });
+  return withSpan("crm batch", { "lr.batch_size": picked.length }, () => send(picked), { parent: contextFrom(first!.payload.traceparent), links });
+}
+
+async function send(picked: Picked[]): Promise<number> {
   const keys = picked.map((p) => p.idempotencyKey);
   try {
     const contacts = await db().contact.findMany({ where: { id: { in: [...new Set(picked.map((p) => p.payload.contactId))] } } });

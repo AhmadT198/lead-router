@@ -15,3 +15,5 @@ export * from "./demo";
 export * from "./jobs-http";
 export * from "./google";
 export * from "./gmail";
+export * from "./telemetry";
+export * from "./metrics-http";
