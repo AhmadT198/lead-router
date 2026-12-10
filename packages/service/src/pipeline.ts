@@ -104,12 +104,17 @@ async function processMessage(msg: MessageRow): Promise<RunResult> {
 }
 
 // ---------- dedupe: find or create the contact, under the tenant's dedupe lock (see dedupeLockKey) ----------
+// Exact email or phone matches always come first (there are at most two: the unique indexes), then the closest
+// names. Without the ORDER BY, more than 50 look-alike names could push the same-phone contact out of the list,
+// and creating a "new" contact would then hit the unique index on every retry (found by the load test).
 async function candidates(tenantId: string, sandboxId: string, who: Identity): Promise<ContactLike[]> {
   return db().$queryRaw<ContactLike[]>`
     SELECT id::text, "emailNorm", "phoneE164", "nameNorm", "companyNorm" FROM "Contact"
     WHERE "tenantId" = ${tenantId}::uuid AND "sandboxId" = ${sandboxId}
       AND ("emailNorm" = ${who.email} OR "phoneE164" = ${who.phone} OR "nameNorm" % ${who.name ?? ""}
            OR "companyNorm" = ${who.company} OR split_part("emailNorm", '@', 2) = ${companyDomain(who.email)})
+    ORDER BY (coalesce("emailNorm" = ${who.email}, false) OR coalesce("phoneE164" = ${who.phone}, false)) DESC,
+             similarity(coalesce("nameNorm", ''), ${who.name ?? ""}) DESC
     LIMIT 50`;
 }
 

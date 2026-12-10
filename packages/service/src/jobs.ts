@@ -1,5 +1,7 @@
 // What a worker does with each job: process-lead runs the pipeline (pipeline.ts), send-followup sends one follow-up.
+import type { JobName, Queue } from "@lr/core";
 import { db } from "@lr/db";
+import { queue as defaultQueue } from "./queue";
 import { runLead, type RunResult } from "./pipeline";
 
 export type ProcessLeadResult = RunResult;
@@ -14,4 +16,25 @@ export async function deadLetter(job: { name: string; id?: string; data: unknown
   if (job.name === "process-lead" && messageId) {
     await db().inboundMessage.updateMany({ where: { id: messageId }, data: { status: "failed" } });
   }
+}
+
+/**
+ * Replay: sends dead-lettered jobs again, with their original dedupe id, so a replay that races a sweeper or a
+ * second click still runs the job once. Safe because every step is idempotent: finished steps are skipped and side
+ * effects go through the outbox. `id` replays one; `all` every job not yet replayed.
+ */
+export async function replayDeadLetters(o: { id?: string; all?: boolean }, q: Queue = defaultQueue()): Promise<string[]> {
+  if (!o.id && !o.all) throw new Error("say which dead letter to replay (an id), or all");
+  const rows = await db().deadLetter.findMany({ where: { replayedAt: null, ...(o.id ? { id: o.id } : {}) }, orderBy: { failedAt: "asc" } });
+  for (const d of rows) {
+    const p = d.payload as { messageId?: string; followupId?: string };
+    if (d.jobName === "process-lead" && p.messageId) {
+      await db().inboundMessage.updateMany({ where: { id: p.messageId, status: "failed" }, data: { status: "queued" } });
+    }
+    const dedupeId = d.dedupeId || p.messageId || (p.followupId ? `followup-${p.followupId}` : "");
+    if (!dedupeId) throw new Error(`dead letter ${d.id} has no job id to replay with`);
+    await q.enqueue(d.jobName as JobName, p, { dedupeId, redelivery: true });
+    await db().deadLetter.update({ where: { id: d.id }, data: { replayedAt: new Date() } });
+  }
+  return rows.map((r) => r.id);
 }

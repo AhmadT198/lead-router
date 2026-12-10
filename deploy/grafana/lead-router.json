@@ -32,7 +32,7 @@
       "id": 2,
       "type": "stat",
       "title": "Leads processed",
-      "description": "Pipelines that finished, all tiers.",
+      "description": "Pipelines that finished, all tiers. Prometheus estimates this from samples (increase() extrapolates a little); exact counts come from the database (load/verify.ts).",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -89,7 +89,7 @@
       "id": 3,
       "type": "stat",
       "title": "Duplicates caught",
-      "description": "Re-sent messages stopped at intake plus people merged into an existing contact.",
+      "description": "Re-sent messages stopped at intake plus people merged into an existing contact. Prometheus estimates this from samples (increase() extrapolates a little); exact counts come from the database (load/verify.ts).",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -211,7 +211,7 @@
       "id": 5,
       "type": "stat",
       "title": "HubSpot 429s",
-      "description": "Rate-limit answers from HubSpot. Should stay 0: the shared limiter waits first.",
+      "description": "Rate-limit answers from HubSpot. Should stay 0: the shared limiter waits first. Prometheus estimates this from samples (increase() extrapolates a little); exact counts come from the database (load/verify.ts).",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -332,8 +332,8 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Workers up",
-      "description": "Worker processes Prometheus can reach.",
+      "title": "Peak workers",
+      "description": "Most worker processes Prometheus could reach at the same time in the selected range.",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -350,7 +350,7 @@
             "type": "prometheus",
             "uid": "prom"
           },
-          "expr": "count(up{job=~\"worker.*\"} == 1) or vector(0)",
+          "expr": "max_over_time(count(up{job=~\"worker.*\"} == 1)[$__range:5s]) or vector(0)",
           "refId": "A",
           "instant": true
         }
@@ -403,7 +403,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Leads per second, by tier",
-      "description": "",
+      "description": "Leads finished per second, one line per tier (not stacked).",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -431,14 +431,75 @@
           "min": 0,
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "showPoints": "never",
             "stacking": {
-              "mode": "normal"
+              "mode": "none"
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "hot"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warm"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cold"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "spam"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {

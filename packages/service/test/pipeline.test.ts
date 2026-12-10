@@ -77,6 +77,25 @@ describe("one person, two messages at the same moment", () => {
   });
 });
 
+describe("many similar names", () => {
+  // Found by the 1,000-lead load test: the candidate query took any 50 rows, so with more than 50 similar names
+  // the contact with the same phone could be left out, and creating a new one hit the unique index on every retry.
+  it("the contact with the same phone is found among more than 50 similar names", async () => {
+    const phone = "+12995550199";
+    for (let i = 0; i < 60; i++) {
+      await db().contact.create({
+        data: { tenantId, sandboxId: sandbox, key: `sim-${sandbox}-${i}`, nameNorm: `ava abbot${String.fromCharCode(97 + (i % 26))}${i}`, name: `Ava Abbot ${i}`, lastInboundAt: new Date() },
+      });
+    }
+    const target = await message("whatsapp", { name: "Ava Abbott", phone }, x());
+    await runLead(target.id); // created after the 60 look-alikes, so an unordered LIMIT 50 can miss it
+    const again = await message("form", { name: "Ava Abbott", email: `ava.${sandbox}@abbott-studio.example`, phone }, x());
+    await runLead(again.id);
+    const lead = await db().lead.findUniqueOrThrow({ where: { messageId: again.id } });
+    expect({ merged: lead.merged, by: lead.mergedBy }).toEqual({ merged: true, by: "phone" });
+  });
+});
+
 describe("follow-ups", () => {
   it("a reply stops the rest of the sequence", async () => {
     const email = `reply.${sandbox}@kiln-bakery.example`;
@@ -127,6 +146,23 @@ describe("HubSpot", () => {
     expect(s.hubspot.contacts.filter((c) => c.lr_key === email)).toHaveLength(1);
     expect(s.hubspot.duplicateCreates.contacts).toHaveLength(0);
     expect((await db().contact.findFirstOrThrow({ where: { sandboxId: sandbox, emailNorm: email } })).crmId).toBeTruthy();
+  }, 30_000);
+
+  it("a batch whose worker died after HubSpot answered is sent again later, and creates nothing twice", async () => {
+    const email = `crash.${sandbox}@north-dental.example`;
+    const m = await message("form", { name: "Ines Moro", email }, x({ company: "North Dental" }));
+    await runLead(m.id);
+    const key = `crm:${(await db().lead.findUniqueOrThrow({ where: { messageId: m.id } })).id}`;
+    await syncCrmBatch();
+    expect((await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: key } })).state).toBe("sent");
+    // As if the worker was killed after HubSpot's answer but before it recorded "sent": stuck in `sending`.
+    await db().outbox.update({ where: { idempotencyKey: key }, data: { state: "sending", sendingSince: new Date(Date.now() - 120_000) } });
+    await syncCrmBatch();
+    expect((await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: key } })).state).toBe("sent");
+    const s = await stats();
+    expect(s.hubspot.contacts.filter((c) => c.lr_key === email)).toHaveLength(1);
+    expect(s.hubspot.duplicateCreates.contacts).toHaveLength(0);
+    expect(s.hubspot.duplicateCreates.deals).toHaveLength(0);
   }, 30_000);
 });
 

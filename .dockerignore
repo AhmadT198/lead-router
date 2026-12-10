@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+.git
+.env
+.env.*
+!.env.example
+.tmp
+suite/out
+load/out
+n8n/.data
+docs
+packages/db/src/generated

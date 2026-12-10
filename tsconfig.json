@@ -9,6 +9,7 @@
     "suite",
     "n8n/*.ts",
     "scripts",
+    "load/*.ts",
     "vitest.config.ts",
     "apps/worker/src",
     "apps/worker/test"

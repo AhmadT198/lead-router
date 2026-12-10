@@ -68,6 +68,29 @@ services:
     volumes: ["n8n:/home/node/.n8n", "../n8n:/workflows"]
     depends_on: { postgres: { condition: service_healthy } }
 
+  # Workers in containers, for the load tests: `--profile load up -d --scale worker=N`, and one can be killed
+  # by container id mid-burst. Same .env as on the host, with the addresses as seen from inside Docker.
+  worker:
+    profiles: ["load"]
+    build: { context: .., dockerfile: deploy/docker/worker.Dockerfile }
+    image: lead-router-worker:dev
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/leadrouter?schema=lead_router
+      REDIS_URL: redis://redis:6379
+      MOCK_BASE_URL: http://host.docker.internal:4010
+      HUBSPOT_BASE_URL: http://host.docker.internal:4010/hubspot
+      SLACK_BASE_URL: http://host.docker.internal:4010/slack/api
+      SHEETS_BASE_URL: http://host.docker.internal:4010/sheets
+      FOLLOWUP_BASE_URL: http://host.docker.internal:4010
+      GMAIL_BASE_URL: http://host.docker.internal:4010/gmail
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${LR_WORKER_OTEL_ENDPOINT:-}
+      FOLLOWUP_UNIT_SECONDS: ${FOLLOWUP_UNIT_SECONDS:-86400}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    stop_grace_period: 20s
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+
   jaeger:
     profiles: ["obs"]
     image: jaegertracing/all-in-one:1.62.0

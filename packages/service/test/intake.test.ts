@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { signWhatsapp, toWire } from "@lr/core";
 import { BullMqQueue, startWorker } from "@lr/adapters";
 import { closeDb, db } from "@lr/db";
-import { closeQueue, config, deadLetter, defaultTenant, emailPost, formPost, processLead, queue, sweepStuck, whatsappGet, whatsappPost } from "../src";
+import { closeQueue, config, deadLetter, defaultTenant, emailPost, formPost, processLead, queue, replayDeadLetters, sweepStuck, whatsappGet, whatsappPost } from "../src";
 
 const sandbox = `t-${Date.now().toString(36)}`;
 const post = (channel: string, body: string, headers: Record<string, string> = {}) =>
@@ -115,12 +115,21 @@ describe("workers", () => {
     const q = new BullMqQueue({ redisUrl: c.REDIS_URL, prefix, attempts: 2 });
     const dedupeId = `dlq-${sandbox}`;
     let calls = 0;
-    const w = startWorker("process-lead", async () => { calls++; throw new Error("HubSpot down (test)"); }, { redisUrl: c.REDIS_URL, prefix, attempts: 2, concurrency: 1, onFinalFailure: deadLetter });
+    let down = true;
+    const w = startWorker("process-lead", async () => { calls++; if (down) throw new Error("HubSpot down (test)"); }, { redisUrl: c.REDIS_URL, prefix, attempts: 2, concurrency: 1, onFinalFailure: deadLetter });
     try {
       await q.enqueue("process-lead", { messageId: "00000000-0000-4000-8000-000000000000" }, { dedupeId });
       await until(async () => (await db().deadLetter.count({ where: { dedupeId } })) === 1, 20_000);
       const d = await db().deadLetter.findFirstOrThrow({ where: { dedupeId } });
       expect({ calls, attempts: d.attempts, error: d.error }).toEqual({ calls: 2, attempts: 2, error: "HubSpot down (test)" });
+
+      // HubSpot is back: Replay runs the job again under the same id (BullMQ still holds the failed one), once.
+      down = false;
+      expect(await replayDeadLetters({ id: d.id }, q)).toEqual([d.id]);
+      await until(async () => calls === 3, 10_000);
+      expect(await replayDeadLetters({ id: d.id }, q)).toEqual([]); // already replayed: not sent twice
+      await new Promise((r) => setTimeout(r, 500));
+      expect(calls).toBe(3);
     } finally {
       await w.close();
       await q.queue("process-lead").obliterate({ force: true });

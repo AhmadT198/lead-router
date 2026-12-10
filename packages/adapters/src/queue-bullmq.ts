@@ -37,6 +37,12 @@ export class BullMqQueue implements Queue {
     return q;
   }
   async enqueue<T extends object>(name: JobName, payload: T, opts: EnqueueOptions): Promise<void> {
+    // A redelivery (sweeper, Replay) must run even if a job with this id already finished or failed: BullMQ keeps
+    // those for a while and would ignore the add. A job still waiting or running is left alone (the add is a no-op).
+    if (opts.redelivery) {
+      const old = await this.queue(name).getJob(opts.dedupeId);
+      if (old && ["completed", "failed"].includes(await old.getState())) await old.remove();
+    }
     await this.queue(name).add(name, payload, { jobId: opts.dedupeId, delay: opts.delayMs && opts.delayMs > 0 ? opts.delayMs : undefined });
   }
   /** Jobs per state, for the queue-depth gauge. */

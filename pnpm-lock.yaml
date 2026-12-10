@@ -14,6 +14,9 @@ importers:
       '@lr/core':
         specifier: workspace:*
         version: link:packages/core
+      '@lr/db':
+        specifier: workspace:*
+        version: link:packages/db
       '@lr/service':
         specifier: workspace:*
         version: link:packages/service
@@ -79,6 +82,9 @@ importers:
       '@lr/service':
         specifier: workspace:*
         version: link:../../packages/service
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
 
   mocks:
     dependencies:
