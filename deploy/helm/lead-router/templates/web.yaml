@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels: {{- include "lr.selector" (merge (dict "component" "web") .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lr.selector" (merge (dict "component" "web") .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+        {{- if and .Values.metrics.annotations (eq (toString .Values.config.METRICS) "1") }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: /api/metrics
+        {{- end }}
+    spec:
+      securityContext: {{- include "lr.podSecurity" . | nindent 8 }}
+      initContainers: {{- include "lr.migrateInit" . | nindent 8 }}
+      containers:
+        - name: web
+          image: {{ include "lr.image" .Values.images.web }}
+          imagePullPolicy: {{ .Values.images.web.pullPolicy }}
+          ports: [{ name: http, containerPort: 3000 }]
+          {{- include "lr.env" . | nindent 10 }}
+          readinessProbe: { httpGet: { path: /api/health, port: http }, periodSeconds: 5, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /api/health, port: http }, initialDelaySeconds: 20, periodSeconds: 15, failureThreshold: 4 }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext: {{- include "lr.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: next-cache, mountPath: /app/apps/web/.next/cache }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: next-cache, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-web
+  labels: {{- include "lr.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lr.selector" (merge (dict "component" "web") .) | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http }]

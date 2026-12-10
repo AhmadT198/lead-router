@@ -1,6 +1,7 @@
 // Sets up the local n8n edition end to end: credentials, build, import, publish, restart.
 //   pnpm n8n:setup            (mocks: dummy tokens, nothing real is called)
 //   pnpm n8n:setup --real     (uses the keys in .env for the LLM and Slack; HubSpot stays mock until HUBSPOT_TOKEN is set)
+//   pnpm n8n:setup --create-owner   (a fresh n8n, e.g. CI: creates the owner account first)
 // Login: N8N_OWNER_EMAIL / N8N_OWNER_PASSWORD from .env. Never prints a secret.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -36,6 +37,14 @@ async function upsertCredential(cookie: string, name: string, type: string, data
 
 const sh = (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] }).toString();
 
+// A fresh n8n (CI) has no owner yet: --create-owner sets one up from N8N_OWNER_EMAIL / N8N_OWNER_PASSWORD.
+if (process.argv.includes("--create-owner")) {
+  const r = await fetch(`${N8N}/rest/owner/setup`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: process.env.N8N_OWNER_EMAIL, firstName: "Demo", lastName: "Owner", password: process.env.N8N_OWNER_PASSWORD }),
+  });
+  console.log(r.ok ? "owner created" : `owner not created (${r.status}; already set up?)`);
+}
 const cookie = await login();
 const bearer = (token: string | undefined) => ({ name: "Authorization", value: `Bearer ${token || "mock-token"}` });
 // n8n's OpenAI model node calls the credential's URL (its own baseURL option is not used), so the endpoint lives here:

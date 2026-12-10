@@ -1,0 +1,31 @@
+# The brief's last check: the Helm chart deploys to kind and passes the smoke test (helm test).
+name: kind
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "kind-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  helm-on-kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the images
+        run: |
+          for i in web worker mocks; do docker build -f deploy/docker/$i.Dockerfile -t lead-router-$i:dev . ; done
+      - uses: helm/kind-action@v1
+        with: { cluster_name: lead-router }
+      - name: Load the images into kind
+        run: for i in web worker mocks; do kind load docker-image lead-router-$i:dev --name lead-router; done
+      - run: helm lint deploy/helm/lead-router -f deploy/helm/lead-router/values-kind.yaml
+      - run: helm install lr deploy/helm/lead-router -f deploy/helm/lead-router/values-kind.yaml --wait --timeout 5m
+      - run: helm test lr --logs --timeout 4m
+      - name: What the cluster looked like
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe pods | tail -n 120
+          for p in $(kubectl get pods -o name); do echo "== $p"; kubectl logs "$p" --all-containers --tail=60 || true; done

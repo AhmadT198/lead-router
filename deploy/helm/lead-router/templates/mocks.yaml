@@ -1,0 +1,37 @@
+{{- if .Values.mocks.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-mocks
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mocks
+spec:
+  replicas: 1 # state (HubSpot records, the 10 s window) lives in memory: one pod
+  selector:
+    matchLabels: {{- include "lr.selector" (merge (dict "component" "mocks") .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lr.selector" (merge (dict "component" "mocks") .) | nindent 8 }}
+    spec:
+      securityContext: {{- include "lr.podSecurity" . | nindent 8 }}
+      containers:
+        - name: mocks
+          image: {{ include "lr.image" .Values.images.mocks }}
+          imagePullPolicy: {{ .Values.images.mocks.pullPolicy }}
+          ports: [{ name: http, containerPort: 4010 }]
+          env: [{ name: MOCK_LLM_LATENCY_MS, value: {{ .Values.mocks.llmLatencyMs | quote }} }]
+          readinessProbe: { httpGet: { path: /_health, port: http }, periodSeconds: 5 }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+          securityContext: {{- include "lr.containerSecurity" . | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-mocks
+  labels: {{- include "lr.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lr.selector" (merge (dict "component" "mocks") .) | nindent 4 }}
+  ports: [{ name: http, port: 4010, targetPort: http }]
+{{- end }}

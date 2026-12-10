@@ -1,0 +1,11 @@
+{{- if .Values.grafanaDashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-grafana-dashboard
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  lead-router.json: |-
+{{ .Files.Get "dashboards/lead-router.json" | indent 4 }}
+{{- end }}

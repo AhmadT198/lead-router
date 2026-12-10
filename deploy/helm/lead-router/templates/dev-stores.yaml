@@ -1,0 +1,76 @@
+{{- if .Values.dev.enabled }}
+# Postgres and Redis for local clusters and demos. Real deployments use managed services (dev.enabled=false).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-postgres
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: {{ .Release.Name }}-postgres
+  replicas: 1
+  selector:
+    matchLabels: {{- include "lr.selector" (merge (dict "component" "postgres") .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lr.selector" (merge (dict "component" "postgres") .) | nindent 8 }}
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.dev.postgres.image }}
+          env:
+            - { name: POSTGRES_USER, value: postgres }
+            - { name: POSTGRES_PASSWORD, value: {{ .Values.dev.postgres.password | quote }} }
+            - { name: POSTGRES_DB, value: leadrouter }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports: [{ name: pg, containerPort: 5432 }]
+          readinessProbe: { exec: { command: ["pg_isready", "-U", "postgres", "-d", "leadrouter"] }, periodSeconds: 3 }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: ["ReadWriteOnce"], resources: { requests: { storage: {{ .Values.dev.postgres.storage }} } } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-postgres
+  labels: {{- include "lr.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lr.selector" (merge (dict "component" "postgres") .) | nindent 4 }}
+  ports: [{ name: pg, port: 5432, targetPort: pg }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-redis
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  serviceName: {{ .Release.Name }}-redis
+  replicas: 1
+  selector:
+    matchLabels: {{- include "lr.selector" (merge (dict "component" "redis") .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lr.selector" (merge (dict "component" "redis") .) | nindent 8 }}
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.dev.redis.image }}
+          args: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"] # BullMQ needs noeviction
+          ports: [{ name: redis, containerPort: 6379 }]
+          readinessProbe: { exec: { command: ["redis-cli", "ping"] }, periodSeconds: 3 }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: ["ReadWriteOnce"], resources: { requests: { storage: {{ .Values.dev.redis.storage }} } } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-redis
+  labels: {{- include "lr.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lr.selector" (merge (dict "component" "redis") .) | nindent 4 }}
+  ports: [{ name: redis, port: 6379, targetPort: redis }]
+{{- end }}

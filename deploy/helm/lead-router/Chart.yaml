@@ -1,0 +1,6 @@
+apiVersion: v2
+name: lead-router
+description: Lead Router production edition. Web (intake, demo, QStash callbacks), workers, optional mocks and dev Postgres/Redis.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

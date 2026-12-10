@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "lr.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels: {{- include "lr.selector" (merge (dict "component" "worker") .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lr.selector" (merge (dict "component" "worker") .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+        {{- if .Values.metrics.annotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
+        prometheus.io/path: /metrics
+        {{- end }}
+    spec:
+      # Jobs in progress get time to finish on a rollout (the worker closes its queues on SIGTERM); a pod that
+      # dies anyway is covered by BullMQ's stall check, as the load test's kill shows.
+      terminationGracePeriodSeconds: 30
+      securityContext: {{- include "lr.podSecurity" . | nindent 8 }}
+      initContainers: {{- include "lr.migrateInit" . | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ include "lr.image" .Values.images.worker }}
+          imagePullPolicy: {{ .Values.images.worker.pullPolicy }}
+          ports: [{ name: metrics, containerPort: 9464 }]
+          {{- include "lr.env" . | nindent 10 }}
+          readinessProbe: { httpGet: { path: /metrics, port: metrics }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /metrics, port: metrics }, initialDelaySeconds: 30, periodSeconds: 20, failureThreshold: 4 }
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext: {{- include "lr.containerSecurity" . | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]

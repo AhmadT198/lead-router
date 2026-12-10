@@ -1,0 +1,50 @@
+# The brief's first check: the same 20 leads through the n8n edition and the production edition, each compared
+# with fixtures/leads.json's expected results (so passing both means they behave the same).
+name: parity
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "parity-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  both-editions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FOLLOWUP_UNIT_SECONDS: "30"
+      LR_FOLLOWUP_UNIT_SECONDS: "30"
+      N8N_OWNER_EMAIL: owner@lead-router.example
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: cp .env.example .env
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm infra:up
+      - run: pnpm --filter @lr/db migrate:deploy
+      - name: Start the mock services
+        run: (pnpm mocks > .tmp-mocks.log 2>&1 &) && for _ in $(seq 1 30); do curl -sf localhost:4010/_health && break; sleep 1; done
+      - name: n8n edition
+        run: |
+          echo "N8N_OWNER_PASSWORD=Ci$(openssl rand -hex 12)7" >> "$GITHUB_ENV"
+          pnpm n8n:up
+          for _ in $(seq 1 90); do curl -sf localhost:5678/healthz/readiness && break; sleep 2; done
+      - run: pnpm n8n:setup --create-owner
+      - run: pnpm suite --target n8n
+      - run: pnpm --filter @lr/web build
+      - name: Production edition
+        run: |
+          (cd apps/web && PORT=3000 node --env-file=../../.env .next/standalone/apps/web/server.js > ../../.tmp-web.log 2>&1 &)
+          (cd apps/worker && pnpm start > ../../.tmp-worker.log 2>&1 &)
+          for _ in $(seq 1 60); do curl -sf localhost:3000/api/health && curl -sf localhost:9464/metrics > /dev/null && break; sleep 1; done
+          pnpm suite --target prod
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: suite-results, path: suite/out/, if-no-files-found: ignore }
+      - name: Logs
+        if: failure()
+        run: tail -n 100 .tmp-*.log; docker logs leadrouter-n8n-1 2>&1 | tail -n 100

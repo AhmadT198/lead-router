@@ -1,0 +1,39 @@
+# Timers for the serverless deployment (Vercel + QStash has no long-running worker):
+#   - every 15 min: the Gmail poll (new mail in the "Leads" label)
+#   - every hour:   the sweeper (messages stored but never queued, follow-ups a queue lost)
+#   - every 2 days: a health check, which also keeps the free database from pausing
+# Each calls the deployed app with CRON_SECRET. Until the repository variable LR_BASE_URL is set, no runner starts;
+# without the secret CRON_SECRET the job skips itself.
+name: scheduled
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+    - cron: "17 * * * *"
+    - cron: "41 6 */2 * *"
+  workflow_dispatch:
+    inputs:
+      task: { description: "gmail-poll, sweep or health", required: true, default: health }
+permissions: {}
+
+jobs:
+  call:
+    # No runner at all until a deployment exists (the variable is set in the repository settings).
+    if: vars.LR_BASE_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BASE: ${{ vars.LR_BASE_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TASK: ${{ github.event.inputs.task || (github.event.schedule == '*/15 * * * *' && 'gmail-poll') || (github.event.schedule == '17 * * * *' && 'sweep') || 'health' }}
+    steps:
+      - name: Call the deployed app
+        run: |
+          if [ -z "$BASE" ] || [ -z "$CRON_SECRET" ]; then echo "LR_BASE_URL or CRON_SECRET not set: skipping $TASK"; exit 0; fi
+          case "$TASK" in
+            gmail-poll) url="$BASE/api/intake/gmail/poll"; method=POST ;;
+            sweep)      url="$BASE/api/cron/sweep";        method=POST ;;
+            *)          url="$BASE/api/health";            method=GET ;;
+          esac
+          code=$(curl -sS -o body.json -w '%{http_code}' -X "$method" -H "authorization: Bearer $CRON_SECRET" --max-time 90 "$url")
+          echo "$TASK -> HTTP $code"; head -c 500 body.json; echo
+          [ "$code" -lt 300 ]

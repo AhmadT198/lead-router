@@ -3,7 +3,9 @@
 #   docker build -f deploy/docker/worker.Dockerfile -t lead-router-worker .
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-RUN corepack enable
+# OpenSSL lets Prisma pick the engine for the runtime image (Debian 12, OpenSSL 3); without it, it fetches the 1.1 one.
+# The image also runs the migrations (`prisma migrate deploy`), which need that engine.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/* && corepack enable
 COPY . .
 # The worker and the workspace packages it uses; db's postinstall generates the Prisma client.
 RUN pnpm install --frozen-lockfile --filter "@lr/worker..." \

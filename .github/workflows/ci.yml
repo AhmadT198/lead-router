@@ -1,0 +1,40 @@
+# Typecheck, unit + integration tests, the web build, and the 20-lead suite against the production edition.
+# Uses the same Compose stack as local development; .env.example's local-only values are all it needs.
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: cp .env.example .env
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm infra:up
+      - run: pnpm --filter @lr/db migrate:deploy
+      - run: pnpm typecheck
+      - name: Start the mock services
+        run: (pnpm mocks > .tmp-mocks.log 2>&1 &) && for _ in $(seq 1 30); do curl -sf localhost:4010/_health && break; sleep 1; done
+      - run: pnpm test
+      - run: pnpm --filter @lr/web build
+      - name: Start web and worker (a "day" is 30 s for the suite)
+        env: { FOLLOWUP_UNIT_SECONDS: "30" }
+        run: |
+          (cd apps/web && PORT=3000 node --env-file=../../.env .next/standalone/apps/web/server.js > ../../.tmp-web.log 2>&1 &)
+          (cd apps/worker && pnpm start > ../../.tmp-worker.log 2>&1 &)
+          for _ in $(seq 1 60); do curl -sf localhost:3000/api/health && curl -sf localhost:9464/metrics > /dev/null && break; sleep 1; done
+      - name: The 20-lead suite (production edition)
+        env: { FOLLOWUP_UNIT_SECONDS: "30" }
+        run: pnpm suite --target prod
+      - name: Logs
+        if: failure()
+        run: tail -n 100 .tmp-*.log

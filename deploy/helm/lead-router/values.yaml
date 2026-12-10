@@ -1,0 +1,57 @@
+# Lead Router. Defaults suit a local cluster (kind): mocks for every outside service, Postgres and Redis in-cluster.
+# For a real deployment: dev.enabled=false, set externalDatabaseUrl / externalRedisUrl, mocks.enabled=false, and put
+# real secrets in `secrets` (or point existingSecret at one you manage).
+
+images:
+  web: { repository: lead-router-web, tag: dev, pullPolicy: IfNotPresent }
+  worker: { repository: lead-router-worker, tag: dev, pullPolicy: IfNotPresent }
+  mocks: { repository: lead-router-mocks, tag: dev, pullPolicy: IfNotPresent }
+
+web:
+  replicas: 1
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+worker:
+  replicas: 2
+  concurrency: 10
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+
+# Mock model, HubSpot, Slack, Sheets, Gmail and follow-up channels in the cluster. Off = real services (set urls below).
+mocks:
+  enabled: true
+  llmLatencyMs: "300,800"
+
+# Postgres 17 and Redis 7 as single-pod StatefulSets, for kind and demos only.
+dev:
+  enabled: true
+  postgres: { image: "postgres:17-alpine", password: postgres, storage: 1Gi }
+  redis: { image: "redis:7-alpine", storage: 1Gi }
+
+externalDatabaseUrl: ""   # used when dev.enabled=false
+externalRedisUrl: ""
+
+# Plain settings, passed as environment variables (see packages/service/src/config.ts for every name).
+config:
+  QUEUE_BACKEND: bullmq
+  CRM_SYNC: batch
+  AI_MODE: mock
+  CRM_MODE: mock
+  REDIS_PREFIX: lr
+  FOLLOWUP_UNIT_SECONDS: "86400"
+  ALLOW_SANDBOX_HEADER: "0"   # the smoke test needs 1 (kind values set it); never 1 on a public deploy
+  METRICS: "0"
+  JOB_ATTEMPTS: "3"
+
+# Secrets. These defaults only work locally; config.ts refuses the local-only ones on a public deploy.
+existingSecret: ""
+secrets:
+  WHATSAPP_APP_SECRET: local-only-whatsapp-secret-change-me
+  WHATSAPP_VERIFY_TOKEN: local-only-verify-token
+  INTAKE_TOKEN: ""
+  CRON_SECRET: ""
+
+# Prometheus scrape annotations on worker pods (metrics on :9464) and web (/api/metrics when METRICS=1).
+metrics:
+  annotations: true
+# A ConfigMap with the Grafana dashboard, labelled for the Grafana sidecar (kube-prometheus-stack picks it up).
+grafanaDashboard:
+  enabled: true

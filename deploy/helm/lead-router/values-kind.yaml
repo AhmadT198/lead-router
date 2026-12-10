@@ -1,0 +1,7 @@
+# The values CI uses on kind: everything in-cluster, the sandbox header on for the smoke test.
+worker: { replicas: 2 }
+config:
+  ALLOW_SANDBOX_HEADER: "1"
+  METRICS: "1"
+secrets:
+  INTAKE_TOKEN: local-only-intake-token
