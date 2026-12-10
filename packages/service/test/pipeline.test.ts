@@ -45,7 +45,7 @@ beforeAll(async () => {
   setDeps({ llm });
 });
 afterAll(async () => {
-  await mock("/_faults", { hubspot429: 0 });
+  await mock("/_faults", { hubspot429: 0, slackHistoryFail: false });
   await db().contact.deleteMany({ where: { sandboxId: sandbox } });
   await db().inboundMessage.deleteMany({ where: { sandboxId: sandbox } });
   await db().outbox.deleteMany({ where: { sandboxId: sandbox } });
@@ -153,6 +153,26 @@ describe("crash recovery", () => {
     expect((await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `slack:${first.leadId}` } })).state).toBe("sent");
     expect(llm.calls - calls).toBe(1); // extract was already done: the model was not asked again
     expect((await db().leadStep.findUniqueOrThrow({ where: { leadId_step: { leadId: first.leadId!, step: "sheet" } } })).detail).toEqual({ result: "already-sent" });
+  });
+
+  it("when Slack won't show its history, a stale alert is retried later, never posted twice", async () => {
+    const m = await message("whatsapp", { name: "Yara Nunes", phone: `+1555015${String(Date.now()).slice(-4)}` }, x({ company: "Nunes Surf", score: 90 }));
+    const first = await runLead(m.id);
+    const lid = `whatsapp:${m.externalId}`;
+    const alerts = async () => (await stats()).slack.messages.filter((s) => s.metadata?.event_payload?.leadId === lid).length;
+    await db().outbox.update({ where: { idempotencyKey: `slack:${first.leadId}` }, data: { state: "sending", sendingSince: new Date(Date.now() - 60_000) } });
+    await db().leadStep.update({ where: { leadId_step: { leadId: first.leadId!, step: "notify" } }, data: { state: "running" } });
+    await db().inboundMessage.update({ where: { id: m.id }, data: { status: "processing" } });
+    await mock("/_faults", { slackHistoryFail: true });
+    try {
+      await expect(runLead(m.id)).rejects.toThrow(/conversations.history/);
+    } finally {
+      await mock("/_faults", { slackHistoryFail: false });
+    }
+    expect(await alerts()).toBe(1);
+    await runLead(m.id); // the job's next attempt, once Slack answers again
+    expect(await alerts()).toBe(1);
+    expect((await db().leadStep.findUniqueOrThrow({ where: { leadId_step: { leadId: first.leadId!, step: "notify" } } })).detail).toEqual({ result: "reconciled" });
   });
 
   it("a stale claim whose send never happened is sent (once)", async () => {

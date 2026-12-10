@@ -10,15 +10,16 @@ import { defaultTenant } from "./tenant";
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
-async function context(req: Request): Promise<IntakeContext> {
+async function context(req: Request, sandbox?: string): Promise<IntakeContext> {
   const t = await defaultTenant();
+  if (sandbox !== undefined) return { tenantId: t.id, sandboxId: sandbox, traceparent: req.headers.get("traceparent") ?? undefined };
   const asked = req.headers.get("x-lr-sandbox");
   const sandboxId = config().ALLOW_SANDBOX_HEADER === "1" && asked && /^[a-z0-9-]{1,40}$/.test(asked) ? asked : "";
   return { tenantId: t.id, sandboxId, traceparent: req.headers.get("traceparent") ?? undefined };
 }
 
-async function accept(req: Request, messages: InboundMessage[]) {
-  const results = await intake(messages, await context(req), queue());
+async function accept(req: Request, messages: InboundMessage[], sandbox?: string) {
+  const results = await intake(messages, await context(req, sandbox), queue());
   return json(200, { ok: true, results });
 }
 
@@ -34,12 +35,15 @@ export async function whatsappGet(req: Request): Promise<Response> {
   return new Response("forbidden", { status: 403 });
 }
 
-export async function whatsappPost(req: Request): Promise<Response> {
+export const whatsappPost = (req: Request): Promise<Response> => receiveWhatsapp(req);
+
+/** `sandbox` is set only by in-process callers (the demo), never from anything the request says. */
+export async function receiveWhatsapp(req: Request, sandbox?: string): Promise<Response> {
   const raw = await req.text(); // the signature covers the exact bytes, so read them before parsing
   if (!verifyWhatsapp(raw, req.headers.get("x-hub-signature-256"), config().WHATSAPP_APP_SECRET)) return json(401, { ok: false, error: "bad signature" });
   let payload: WhatsAppWebhook;
   try { payload = JSON.parse(raw) as WhatsAppWebhook; } catch { return json(400, { ok: false, error: "not JSON" }); }
-  return accept(req, parseWhatsapp(payload)); // status callbacks have no text messages: acknowledged, nothing stored
+  return accept(req, parseWhatsapp(payload), sandbox); // status callbacks have no text messages: acknowledged, nothing stored
 }
 
 // ---- Web form ----

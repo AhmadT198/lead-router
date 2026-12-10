@@ -86,23 +86,32 @@ function dealProps(d: CrmDealInput): Record<string, string | null> {
 }
 
 // ---------- Slack ----------
-export type SlackOptions = { baseUrl: string; token: string; channel: string };
+export type SlackOptions = { baseUrl: string; token: string; channel: string; channelId?: string };
 export class SlackNotifier implements Notifier {
-  constructor(private o: SlackOptions) {}
+  /** conversations.history needs the channel's ID (C0…), not "#name": configured, or learned from the first post. */
+  private channelId?: string;
+  constructor(private o: SlackOptions) { this.channelId = o.channelId || undefined; }
   async hotLead(a: HotLeadAlert) {
-    const r = await call<{ ok: boolean; ts?: string; error?: string }>({
+    const r = await call<{ ok: boolean; ts?: string; channel?: string; error?: string }>({
       service: "Slack", method: "POST", url: `${this.o.baseUrl}/chat.postMessage`, headers: { authorization: `Bearer ${this.o.token}` },
       body: { channel: this.o.channel, text: hotLeadText(a), metadata: { event_type: "lr_hot_lead", event_payload: { leadId: a.leadId, contactKey: a.contactKey } } },
     });
     if (!r.ok) throw new HttpError(200, r.error ?? "not ok", "Slack");
+    this.channelId ??= r.channel;
     return { id: r.ts ?? "" };
   }
-  /** Reconcile: did an earlier attempt for this lead already post? Looks for our metadata in recent history. */
+  /**
+   * Reconcile: did an earlier attempt for this lead already post? Looks for our metadata in recent history.
+   * Throws when Slack won't say (missing scope, unknown channel): "can't tell" must never read as "not posted",
+   * or a retry would post twice. The job retries later instead.
+   */
   async alreadyPosted(leadId: string): Promise<string | null> {
-    const r = await call<{ ok: boolean; messages?: { ts: string; metadata?: { event_payload?: { leadId?: string } } }[] }>({
-      service: "Slack", method: "GET", url: `${this.o.baseUrl}/conversations.history?channel=${encodeURIComponent(this.o.channel)}&include_all_metadata=true&limit=200`,
+    const channel = this.channelId ?? this.o.channel;
+    const r = await call<{ ok: boolean; error?: string; messages?: { ts: string; metadata?: { event_payload?: { leadId?: string } } }[] }>({
+      service: "Slack", method: "GET", url: `${this.o.baseUrl}/conversations.history?channel=${encodeURIComponent(channel)}&include_all_metadata=true&limit=200`,
       headers: { authorization: `Bearer ${this.o.token}` },
     });
+    if (!r.ok) throw new HttpError(200, `conversations.history: ${r.error ?? "not ok"} (set SLACK_CHANNEL_ID; needs channels:history)`, "Slack");
     return r.messages?.find((m) => m.metadata?.event_payload?.leadId === leadId)?.ts ?? null;
   }
 }

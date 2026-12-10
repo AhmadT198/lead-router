@@ -7,6 +7,7 @@ import {
   type ContactLike, type CrmContactInput, type CrmDealInput, type Identity, type InboundMessage, type LeadExtraction, type SheetRow,
 } from "@lr/core";
 import { Prisma, db } from "@lr/db";
+import { offsetMs } from "./clock";
 import { config } from "./config";
 import { getDeps } from "./deps";
 import { sendOnce } from "./outbox";
@@ -184,17 +185,21 @@ async function notify(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtract
 async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction) {
   const c = l.contact!;
   const unitMs = config().FOLLOWUP_UNIT_SECONDS * 1000;
+  // Due dates are on the sandbox clock: after "skip ahead 2 days", a new contact's day 2 is two days from the
+  // sandbox's now, not already past. Outside the demo the offset is 0.
+  const off = await offsetMs(l.sandboxId);
+  const createdAt = c.createdAt.getTime() + off;
   // Reply where they wrote: WhatsApp to their number, otherwise email.
   const whatsapp = msg.channel === "whatsapp" && !!who.phone;
   const rows = FOLLOWUP_DAYS.map((d, i) => ({
-    tenantId: l.tenantId, sandboxId: l.sandboxId, contactId: c.id, n: i + 1, dueAt: new Date(c.createdAt.getTime() + d * unitMs),
+    tenantId: l.tenantId, sandboxId: l.sandboxId, contactId: c.id, n: i + 1, dueAt: new Date(createdAt + d * unitMs),
     text: followupText(i + 1, { displayName: who.displayName, need: x.need, suggestedReply: x.suggestedReply }),
     channel: msg.channel, recipient: whatsapp ? who.phone : who.email,
   }));
   await db().followup.createMany({ data: rows, skipDuplicates: true });
   const made = await db().followup.findMany({ where: { contactId: c.id }, select: { id: true, dueAt: true } });
   for (const f of made) {
-    await queue().enqueue("send-followup", { followupId: f.id }, { dedupeId: `followup-${f.id}`, delayMs: f.dueAt.getTime() - Date.now() });
+    await queue().enqueue("send-followup", { followupId: f.id }, { dedupeId: `followup-${f.id}`, delayMs: f.dueAt.getTime() - (Date.now() + off) });
   }
   return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS };
 }

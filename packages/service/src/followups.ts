@@ -22,3 +22,23 @@ export async function sendFollowup(followupId: string): Promise<FollowupResult> 
   await db().followup.update({ where: { id: f.id }, data: result === "skipped-unknown" ? { state: "stopped", stoppedReason: "delivery unknown after a crash; not re-sent" } : { state: "sent", sentAt: new Date() } });
   return { followupId, outcome: result };
 }
+
+/**
+ * Sends every scheduled follow-up due by `now`, oldest first. Used by "skip ahead" (one sandbox, its virtual now)
+ * and by the sweeper (every sandbox, real time minus a grace period, for timers a queue lost). The queued job for
+ * a follow-up sent here later finds it no longer scheduled and does nothing.
+ */
+export async function runDueFollowups(o: { sandboxId?: string; now: Date; limit?: number }) {
+  const due = await db().followup.findMany({
+    where: { state: "scheduled", dueAt: { lte: o.now }, ...(o.sandboxId !== undefined ? { sandboxId: o.sandboxId } : {}) },
+    orderBy: [{ dueAt: "asc" }, { n: "asc" }],
+    take: o.limit ?? 200,
+    select: { id: true },
+  });
+  const out: FollowupResult[] = [];
+  for (const f of due) {
+    // One busy or failing follow-up (another worker is sending it) must not hold up the rest.
+    try { out.push(await sendFollowup(f.id)); } catch (e) { out.push({ followupId: f.id, outcome: `error: ${(e as Error).message}` }); }
+  }
+  return out;
+}

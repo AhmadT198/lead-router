@@ -58,7 +58,15 @@ export async function sendOnce(
       await markFailed(key, "an earlier attempt died mid-send and delivery can't be checked; not re-sent");
       return "skipped-unknown";
     }
-    const found = await reconcile();
+    let found: string | null;
+    try {
+      found = await reconcile();
+    } catch (e) {
+      // Still unknown whether it went out. Stay `sending` (never `queued`, which would send without checking)
+      // but stale again, so the next attempt checks again instead of waiting out a fresh claim.
+      await db().outbox.update({ where: { idempotencyKey: key }, data: { sendingSince: new Date(0), lastError: String((e as Error)?.message ?? e).slice(0, 1000) } });
+      throw e;
+    }
     if (found !== null) { await markSent(key, found); return "reconciled"; }
   }
   let id: string | null;

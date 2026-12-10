@@ -8,9 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@lr/adapters':
+        specifier: workspace:*
+        version: link:packages/adapters
       '@lr/core':
         specifier: workspace:*
         version: link:packages/core
+      '@lr/service':
+        specifier: workspace:*
+        version: link:packages/service
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -95,7 +101,7 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@upstash/qstash':
-        specifier: ^2.7.0
+        specifier: ^2.13.0
         version: 2.13.0
       '@upstash/ratelimit':
         specifier: 2.2.4

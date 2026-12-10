@@ -3,9 +3,11 @@
 //   /llm/v1/...        OpenAI-compatible chat (deterministic)       /hubspot/crm/...   HubSpot CRM v3/v4
 //   /slack/api/...     Slack Web API (chat.postMessage, history)    /sheets/v4/...     Google Sheets values
 //   /whatsapp/...      WhatsApp Cloud API send                      /mail/send         outgoing email
-//   GET /_stats, POST /_reset, POST /_faults { hubspot429, llmFail }
+//   /gmail/v1/...      Gmail read (profile, labels, history, messages; POST /_gmail/deliver to add one)
+//   GET /_stats, POST /_reset, POST /_faults { hubspot429, llmFail, slackHistoryFail }
 import Fastify from "fastify";
 import { hubspotState, hubspotStats, registerHubspot } from "./hubspot";
+import { registerGmail } from "./gmail";
 import { llmState, registerLlm } from "./llm";
 
 type Sent = { at: string; channel: "whatsapp" | "email"; to: string; text: string };
@@ -17,6 +19,8 @@ function freshState() {
     slack: [] as { ts: string; channel: string; text: string; metadata?: unknown }[],
     sheets: new Map<string, unknown[][]>(), // "<sheetId>!<tab>" -> rows
     followups: [] as Sent[],
+    /** Fault: conversations.history answers {ok:false} (a token without channels:history). */
+    slackHistoryFail: false,
   };
 }
 
@@ -26,17 +30,19 @@ export function buildServer() {
 
   registerLlm(app, () => state.llm);
   registerHubspot(app, () => state.hubspot);
+  registerGmail(app);
 
   // ---- Slack Web API ----
   app.post("/slack/api/chat.postMessage", async (req) => {
     const b = req.body as { channel: string; text?: string; blocks?: unknown; metadata?: unknown };
     const ts = `${Math.floor(Date.now() / 1000)}.${String(state.slack.length + 1).padStart(6, "0")}`;
     state.slack.push({ ts, channel: b.channel, text: b.text ?? "", metadata: b.metadata });
-    return { ok: true, channel: b.channel, ts, message: { text: b.text, ts } };
+    return { ok: true, channel: "C0MOCKDEMO", ts, message: { text: b.text, ts } };
   });
-  app.get("/slack/api/conversations.history", async () => ({
-    ok: true, messages: [...state.slack].reverse().map((m) => ({ ts: m.ts, text: m.text, metadata: m.metadata })),
-  }));
+  app.get("/slack/api/conversations.history", async () => {
+    if (state.slackHistoryFail) return { ok: false, error: "missing_scope" };
+    return { ok: true, messages: [...state.slack].reverse().map((m) => ({ ts: m.ts, text: m.text, metadata: m.metadata })) };
+  });
 
   // ---- Google Sheets values (append + read) ----
   const tab = (range: string) => range.split("!")[0]!.replace(/^'|'$/g, "");
@@ -70,7 +76,8 @@ export function buildServer() {
   app.get("/_health", async () => ({ ok: true }));
   app.post("/_reset", async () => { state = freshState(); return { ok: true }; });
   app.post("/_faults", async (req) => {
-    const f = (req.body ?? {}) as { hubspot429?: number; llmFail?: number; llmLatencyMs?: [number, number] };
+    const f = (req.body ?? {}) as { hubspot429?: number; llmFail?: number; llmLatencyMs?: [number, number]; slackHistoryFail?: boolean };
+    if (f.slackHistoryFail !== undefined) state.slackHistoryFail = f.slackHistoryFail;
     if (f.hubspot429 !== undefined) state.hubspot.force429 = f.hubspot429;
     if (f.llmFail !== undefined) state.llm.failNext = f.llmFail;
     if (f.llmLatencyMs) state.llm.latency = f.llmLatencyMs;

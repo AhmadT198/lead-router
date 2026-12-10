@@ -4,7 +4,12 @@
 import type { InboundMessage, LeadExtraction } from "./schema";
 
 export type JobName = "process-lead" | "crm-sync" | "send-followup";
-export type EnqueueOptions = { dedupeId: string; delayMs?: number };
+export type EnqueueOptions = {
+  dedupeId: string;
+  delayMs?: number;
+  /** A deliberate second delivery (sweeper, replay). QStash would drop a repeat id inside its dedupe window. */
+  redelivery?: boolean;
+};
 
 export interface Queue {
   enqueue<T extends object>(name: JobName, payload: T, opts: EnqueueOptions): Promise<void>;

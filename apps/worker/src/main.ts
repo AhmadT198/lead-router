@@ -1,7 +1,7 @@
 // The worker process: pulls jobs from Redis and runs them. Run as many copies as you like; BullMQ shares the work.
 import { startWorker } from "@lr/adapters";
 import { closeDb } from "@lr/db";
-import { closeDeps, closeQueue, config, deadLetter, processLead, queue, sendFollowup, startCrmBatcher, sweepStuck } from "@lr/service";
+import { closeDeps, closeQueue, config, deadLetter, processLead, queue, sendFollowup, startCrmBatcher, sweepFollowups, sweepStuck } from "@lr/service";
 
 const c = config();
 const base = { redisUrl: c.REDIS_URL, prefix: c.REDIS_PREFIX, attempts: c.JOB_ATTEMPTS, concurrency: c.WORKER_CONCURRENCY, onFinalFailure: deadLetter };
@@ -14,6 +14,7 @@ const batcher = c.CRM_SYNC === "batch" ? startCrmBatcher({ onError: (e) => conso
 // Every minute, re-queue messages that were stored but never (or no longer) queued. See sweep.ts.
 const sweeper = setInterval(() => {
   sweepStuck(queue()).then((n) => { if (n) console.log(`sweeper: re-queued ${n} stuck message(s)`); }).catch((e) => console.error("sweeper:", e.message));
+  sweepFollowups().then((r) => { if (r.length) console.log(`sweeper: sent ${r.length} overdue follow-up(s)`); }).catch((e) => console.error("sweeper:", e.message));
 }, 60_000);
 console.log(`worker ${process.pid} up: ${workers.length} queue(s), concurrency ${c.WORKER_CONCURRENCY}`);
 

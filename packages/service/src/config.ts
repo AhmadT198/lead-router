@@ -7,6 +7,16 @@ const Env = z.object({
   REDIS_URL: z.string().default("redis://localhost:6393"),
   REDIS_PREFIX: z.string().regex(/^[a-z0-9:-]{1,40}$/).default("lr"), // the Redis database is shared with other demos
   QUEUE_BACKEND: z.enum(["bullmq", "qstash"]).default("bullmq"),
+  // QStash (serverless): jobs are HTTP callbacks to PUBLIC_BASE_URL/api/jobs/<name>. Locally the qstash-dev container.
+  QSTASH_URL: z.string().default("http://127.0.0.1:8082"),
+  QSTASH_TOKEN: z.string().default(""),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().default(""),
+  QSTASH_NEXT_SIGNING_KEY: z.string().default(""),
+  QSTASH_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  /** Where QStash calls back. From the qstash-dev container: http://host.docker.internal:3000. */
+  PUBLIC_BASE_URL: z.string().default("http://localhost:3000"),
+  /** Bearer token for cron-style endpoints (the Gmail poll, the sweeper). */
+  CRON_SECRET: z.string().default(""),
   DEFAULT_TENANT_SLUG: z.string().default("pixel-pine"),
   WHATSAPP_APP_SECRET: z.string().min(16),
   WHATSAPP_VERIFY_TOKEN: z.string().min(8),
@@ -38,6 +48,8 @@ const Env = z.object({
   SLACK_BASE_URL: z.string().default("http://localhost:4010/slack/api"),
   SLACK_BOT_TOKEN: z.string().default(""),
   SLACK_CHANNEL: z.string().default("#lead-router-demo"),
+  /** The channel's ID (C0…), for reading history when reconciling. Optional: learned from the first post. */
+  SLACK_CHANNEL_ID: z.string().default(""),
   SHEETS_MODE: z.enum(["mock", "real"]).default("mock"),
   SHEETS_BASE_URL: z.string().default("http://localhost:4010/sheets"),
   SHEET_ID: z.string().default("lead-router-mock"),
@@ -45,15 +57,30 @@ const Env = z.object({
   FOLLOWUP_BASE_URL: z.string().default("http://localhost:4010"),
   FOLLOWUP_UNIT_SECONDS: z.coerce.number().positive().default(86400),
   WHATSAPP_TOKEN: z.string().default(""),
+  // ---- Google (Sheets and the Gmail poll): one OAuth client, one refresh token from `pnpm google:auth` ----
+  GOOGLE_OAUTH_CLIENT_ID: z.string().default(""),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().default(""),
+  GOOGLE_REFRESH_TOKEN: z.string().default(""),
+  GOOGLE_TOKEN_URL: z.string().default("https://oauth2.googleapis.com/token"),
+  GMAIL_MODE: z.enum(["mock", "real"]).default("mock"),
+  GMAIL_BASE_URL: z.string().default("http://localhost:4010/gmail"),
+  GMAIL_LABEL: z.string().default("Leads"),
   WHATSAPP_PHONE_NUMBER_ID: z.string().default(""),
 });
 export type Config = z.infer<typeof Env>;
 
+/** The qstash-dev server's fixed signing keys (public, in Upstash's local-development docs). */
+const QSTASH_DEV_KEYS = new Set(["sig_7kYjw48mhY7kAjqNGcy6cr29RJ6r", "sig_5ZB6DVzB1wjE8S6rZ7eenA8Pdnhs"]);
+
 export function parseConfig(env: Record<string, string | undefined>): Config {
   // A blank line in .env (`SHEET_ID=`) means "not set", so the default applies.
-  const r = Env.safeParse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== "")));
+  const given = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ""));
+  // On QStash there is no long-running worker to run the HubSpot batcher, so each lead syncs on its own.
+  if (given.QUEUE_BACKEND === "qstash" && !given.CRM_SYNC) given.CRM_SYNC = "inline";
+  const r = Env.safeParse(given);
   if (!r.success) throw new Error("Bad configuration: " + r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; "));
   const c = r.data;
+  if (c.QUEUE_BACKEND === "qstash" && c.CRM_SYNC === "batch") throw new Error("Bad configuration: CRM_SYNC=batch needs a worker; with QUEUE_BACKEND=qstash use inline");
   // Strict checks for anything reachable by the public. NODE_ENV=production alone isn't that: local Docker and kind
   // runs are production builds too, and the load tests need the sandbox header there.
   if (isPublicDeploy(env)) {
@@ -62,6 +89,14 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
       if (c[k].startsWith("local-only")) throw new Error(`Bad configuration: ${k} is the local default`);
     }
     if (!c.INTAKE_TOKEN) throw new Error("Bad configuration: INTAKE_TOKEN is required in production");
+    if (c.CRON_SECRET.length < 32 || c.CRON_SECRET.startsWith("local-only")) throw new Error("Bad configuration: CRON_SECRET must be a random value of 32+ characters in production");
+    if (c.QUEUE_BACKEND === "qstash") {
+      // With the qstash-dev keys (published by Upstash) anyone could sign a job call, e.g. send a follow-up early.
+      for (const k of ["QSTASH_CURRENT_SIGNING_KEY", "QSTASH_NEXT_SIGNING_KEY"] as const) {
+        if (!c[k] || QSTASH_DEV_KEYS.has(c[k])) throw new Error(`Bad configuration: ${k} must be the real QStash signing key in production`);
+      }
+      if (!c.QSTASH_TOKEN) throw new Error("Bad configuration: QSTASH_TOKEN is required with QUEUE_BACKEND=qstash");
+    }
   }
   return c;
 }
