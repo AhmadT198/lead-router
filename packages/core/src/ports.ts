@@ -37,7 +37,11 @@ export type CrmContactInput = {
   phone: string | null;
   name: string | null;
   company: string | null;
+  nameNorm: string | null;
+  companyNorm: string | null;
+  domain: string | null;
   lastInboundAt: string;
+  repliedAt: string | null;
 };
 export type CrmDealInput = {
   contactKey: string;

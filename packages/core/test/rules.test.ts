@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideMatch, identityOf, lockKeys, newContactKey, type ContactLike } from "../src/dedupe";
+import { decideMatch, dedupeLockKey, identityOf, newContactKey, type ContactLike } from "../src/dedupe";
 import { normCompany, normEmail, normName, normPhone } from "../src/normalize";
 import { LeadExtraction } from "../src/schema";
 import { similarity } from "../src/similarity";
@@ -68,10 +68,9 @@ describe("matching", () => {
     expect(decideMatch(who({ email: "sarah@brightsmile-dental.example" }), [sara])).toEqual({ contactId: "c1", by: "email" });
     expect(decideMatch(who({ phone: "+15550100101" }), [sara])).toEqual({ contactId: "c1", by: "phone" });
   });
-  it("sorts lock keys so workers take them in one order", () => {
-    const keys = lockKeys("t1", who({ phone: "+1555", email: "a@b.example", name: "zed" }));
-    expect(keys).toEqual([...keys].sort());
-    expect(keys).toHaveLength(3);
+  it("locks dedupe per tenant and sandbox, so demo visitors never wait on each other", () => {
+    expect(dedupeLockKey("t1", "")).toBe("lr:lock:t1:-:dedupe");
+    expect(dedupeLockKey("t1", "s1")).not.toBe(dedupeLockKey("t1", "s2"));
   });
 });
 

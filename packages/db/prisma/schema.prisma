@@ -209,6 +209,8 @@ model Followup {
   dueAt     DateTime
   state     FollowupState @default(scheduled)
   text      String
+  channel   Channel // where to send it: the channel the contact first wrote on
+  recipient String? // phone (E.164) for WhatsApp, else email
   sentAt    DateTime?
   stoppedReason String?
 

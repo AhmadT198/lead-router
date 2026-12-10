@@ -1,0 +1,19 @@
+{
+  "name": "@lr/adapters",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@lr/core": "workspace:*",
+    "bullmq": "^5.0.0",
+    "ioredis": "^5.4.0",
+    "@upstash/qstash": "^2.7.0",
+    "@upstash/redis": "1.41.1",
+    "@upstash/ratelimit": "2.2.4",
+    "ai": "7.0.186",
+    "@ai-sdk/google": "4.0.129",
+    "@ai-sdk/openai-compatible": "3.0.97",
+    "zod": "4.6.7"
+  }
+}

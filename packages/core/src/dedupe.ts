@@ -61,14 +61,14 @@ export function decideMatch(who: Identity, candidates: ContactLike[]): Match {
   return best ? { contactId: best.c.id, by: "fuzzy", score: Math.round(best.s * 100) / 100 } : null;
 }
 
-/** The Redis lock keys for an identity, sorted so two workers always take them in the same order (no deadlock). */
-export function lockKeys(tenantId: string, who: Identity): string[] {
-  const keys = [
-    who.email && `email:${who.email}`,
-    who.phone && `phone:${who.phone}`,
-    who.name && `name:${who.name}`,
-  ].filter((k): k is string => !!k);
-  return keys.map((k) => `lr:lock:${tenantId}:${k}`).sort();
+/**
+ * The lock held while deciding who a message is from: one per tenant and sandbox, not one per person.
+ * Per-person keys (email, phone, name) can't protect a fuzzy match: "omar haddad" on WhatsApp and "omar hadad"
+ * on the form share no key, so two workers would both see no match and both create a contact. The section under
+ * this lock is short (one candidate query, one insert), so serializing it costs little.
+ */
+export function dedupeLockKey(tenantId: string, sandboxId: string): string {
+  return `lr:lock:${tenantId}:${sandboxId || "-"}:dedupe`;
 }
 
 /**

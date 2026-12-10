@@ -52,6 +52,7 @@ async function post(f: (typeof fixtures.leads)[number]) {
   const body = JSON.stringify(toWire(m));
   const headers: Record<string, string> = { "content-type": "application/json", "x-lr-sandbox": runId };
   if (m.channel === "whatsapp") headers["x-hub-signature-256"] = signWhatsapp(body, SECRET);
+  if (m.channel === "email" && process.env.INTAKE_TOKEN) headers.authorization = `Bearer ${process.env.INTAKE_TOKEN}`; // n8n ignores it
   const r = await fetch(`${BASE}/${m.channel}`, { method: "POST", headers, body });
   if (!r.ok) throw new Error(`${f.id}: ${m.channel} intake answered ${r.status} ${await r.text()}`);
 }

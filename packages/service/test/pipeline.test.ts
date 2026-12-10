@@ -1,0 +1,167 @@
+// Milestone 4 checks: the pipeline against the real local Postgres and Redis and the mock services (pnpm mocks).
+// The model is replaced by a fixed answer per message body; HubSpot, Slack, Sheets and follow-ups are the mocks.
+//   - two messages from one person at the same moment make one contact (exact key and fuzzy)
+//   - a reply stops the follow-ups
+//   - HubSpot 429s are waited out: the lead still syncs, once
+//   - a crash between "sending" and "sent": Slack is reconciled, not re-sent; a follow-up is not re-sent at all
+//   - a retried job skips the steps already done (the model is asked once)
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Channel, InboundMessage, LeadExtraction } from "@lr/core";
+import { closeDb, db } from "@lr/db";
+import { closeDeps, closeQueue, config, defaultTenant, runLead, sendFollowup, sendOnce, setDeps, syncCrmBatch } from "../src";
+
+const sandbox = `t-${Date.now().toString(36)}`;
+const MOCKS = config().MOCK_BASE_URL;
+let tenantId = "";
+let n = 0;
+
+const x = (o: Partial<LeadExtraction> = {}): LeadExtraction => ({
+  name: null, company: null, email: null, phone: null, need: "A booking website for our studio", budget: { amount: 3000, currency: "USD" },
+  timeline: "next month", urgency: "medium", language: "en", score: 60, reason: "test", suggestedReply: "Thanks, we'll be in touch.", isSpam: false, ...o,
+});
+const answers = new Map<string, LeadExtraction>();
+const llm = { calls: 0, async extract(m: InboundMessage) { llm.calls++; return { value: answers.get(m.body) ?? x(), model: "test:fixed" }; } };
+
+async function message(channel: Channel, from: { name?: string; email?: string; phone?: string }, extraction: LeadExtraction) {
+  const body = `test message ${sandbox} #${++n}`;
+  answers.set(body, extraction);
+  const m = await db().inboundMessage.create({
+    data: { tenantId, sandboxId: sandbox, channel, externalId: `${sandbox}-${n}`, fromName: from.name, fromEmail: from.email, fromPhone: from.phone, body, receivedAt: new Date() },
+  });
+  return m;
+}
+const mock = async <T>(path: string, body?: object): Promise<T> =>
+  (await fetch(`${MOCKS}${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined)).json() as Promise<T>;
+type Stats = {
+  hubspot: { contacts: Record<string, string>[]; duplicateCreates: { contacts: unknown[]; deals: unknown[] }; rejected429: number };
+  slack: { messages: { metadata?: { event_payload?: { leadId?: string } } }[] };
+  followups: { byRecipient: Record<string, number> };
+};
+const stats = () => mock<Stats>("/_stats");
+const contacts = () => db().contact.count({ where: { sandboxId: sandbox } });
+
+beforeAll(async () => {
+  tenantId = (await defaultTenant()).id;
+  setDeps({ llm });
+});
+afterAll(async () => {
+  await mock("/_faults", { hubspot429: 0 });
+  await db().contact.deleteMany({ where: { sandboxId: sandbox } });
+  await db().inboundMessage.deleteMany({ where: { sandboxId: sandbox } });
+  await db().outbox.deleteMany({ where: { sandboxId: sandbox } });
+  await closeDeps();
+  await closeQueue();
+  await closeDb();
+});
+
+describe("one person, two messages at the same moment", () => {
+  it("by the same email: one contact, the other message merged", async () => {
+    const email = `same.${sandbox}@studio-one.example`;
+    const a = await message("form", { name: "Lena Ortiz", email }, x({ company: "Studio One" }));
+    const b = await message("email", { name: "Lena Ortiz", email }, x({ company: "Studio One" }));
+    await Promise.all([runLead(a.id), runLead(b.id)]);
+    expect(await contacts()).toBe(1);
+    const leads = await db().lead.findMany({ where: { sandboxId: sandbox, messageId: { in: [a.id, b.id] } } });
+    expect(leads.map((l) => l.merged).sort()).toEqual([false, true]);
+    expect(leads.find((l) => l.merged)!.mergedBy).toBe("email");
+  });
+
+  it("by a similar name and the same company, on different channels (no shared key: only the lock prevents two)", async () => {
+    const before = await contacts();
+    const a = await message("whatsapp", { name: "Dr. Omar Haddad", phone: `+1555019${String(Date.now()).slice(-4)}` }, x({ company: "Haddad Physio" }));
+    const b = await message("form", { name: "Omar Hadad", email: `omar.${sandbox}@mailbox.example` }, x({ company: "Haddad Physio Clinic" }));
+    await Promise.all([runLead(a.id), runLead(b.id)]);
+    expect(await contacts()).toBe(before + 1);
+    const merged = await db().lead.findFirst({ where: { messageId: { in: [a.id, b.id] }, merged: true } });
+    expect(merged?.mergedBy).toBe("fuzzy");
+  });
+});
+
+describe("follow-ups", () => {
+  it("a reply stops the rest of the sequence", async () => {
+    const email = `reply.${sandbox}@kiln-bakery.example`;
+    const first = await message("form", { name: "Ines Moreau", email }, x({ company: "Kiln Bakery" }));
+    await runLead(first.id);
+    const fus = await db().followup.findMany({ where: { contact: { sandboxId: sandbox, emailNorm: email } }, orderBy: { n: "asc" } });
+    expect(fus.map((f) => [f.n, f.state, f.channel, f.recipient])).toEqual([[1, "scheduled", "form", email], [2, "scheduled", "form", email], [3, "scheduled", "form", email]]);
+
+    expect((await sendFollowup(fus[0]!.id)).outcome).toBe("sent"); // day 0
+    const reply = await message("email", { name: "Ines Moreau", email }, x({ company: "Kiln Bakery", need: "Following up on my request" }));
+    await runLead(reply.id);
+    expect((await sendFollowup(fus[1]!.id)).outcome).toBe("stopped"); // day 2
+    expect((await sendFollowup(fus[2]!.id)).outcome).toBe("stopped"); // day 5
+    expect((await sendFollowup(fus[0]!.id)).outcome).toBe("not-scheduled"); // a re-delivered job sends nothing
+    expect((await stats()).followups.byRecipient[email]).toBe(1);
+    const after = await db().followup.findMany({ where: { id: { in: fus.map((f) => f.id) } }, orderBy: { n: "asc" } });
+    expect(after.map((f) => f.stoppedReason)).toEqual([null, "lead replied", "lead replied"]);
+  });
+
+  it("a follow-up whose send died mid-flight is not sent again", async () => {
+    const email = `stuck.${sandbox}@north-dental.example`;
+    const m = await message("form", { name: "Kai Berg", email }, x({ company: "North Dental" }));
+    await runLead(m.id);
+    const f = await db().followup.findFirstOrThrow({ where: { contact: { sandboxId: sandbox, emailNorm: email }, n: 1 } });
+    // a worker claimed it a minute ago and died: we can't know whether the message went out
+    await db().outbox.create({ data: { idempotencyKey: `followup:${f.id}`, kind: "followup", tenantId, sandboxId: sandbox, payload: {}, state: "sending", sendingSince: new Date(Date.now() - 60_000) } });
+    expect((await sendFollowup(f.id)).outcome).toBe("skipped-unknown");
+    expect((await stats()).followups.byRecipient[email]).toBeUndefined();
+    expect((await db().followup.findUniqueOrThrow({ where: { id: f.id } })).state).toBe("stopped");
+  });
+});
+
+describe("HubSpot", () => {
+  it("waits out 429s: the lead still syncs, exactly once", async () => {
+    const email = `limit.${sandbox}@harbor-gym.example`;
+    const m = await message("form", { name: "Noor Saleh", email }, x({ company: "Harbor Gym" }));
+    await runLead(m.id);
+    const lead = await db().lead.findUniqueOrThrow({ where: { messageId: m.id } });
+    const before = (await stats()).hubspot.rejected429;
+    await mock("/_faults", { hubspot429: 3 });
+    for (let i = 0; i < 10; i++) {
+      await syncCrmBatch();
+      if ((await db().outbox.findUnique({ where: { idempotencyKey: `crm:${lead.id}` } }))?.state === "sent") break;
+    }
+    expect((await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `crm:${lead.id}` } })).state).toBe("sent");
+    const s = await stats();
+    expect(s.hubspot.rejected429 - before).toBeGreaterThanOrEqual(3);
+    expect(s.hubspot.contacts.filter((c) => c.lr_key === email)).toHaveLength(1);
+    expect(s.hubspot.duplicateCreates.contacts).toHaveLength(0);
+    expect((await db().contact.findFirstOrThrow({ where: { sandboxId: sandbox, emailNorm: email } })).crmId).toBeTruthy();
+  }, 30_000);
+});
+
+describe("crash recovery", () => {
+  it("a Slack alert that went out before the crash is found, not posted again; finished steps are skipped", async () => {
+    const m = await message("whatsapp", { name: "Rafa Lim", phone: `+1555018${String(Date.now()).slice(-4)}` }, x({ company: "Lim Motors", score: 91 }));
+    const calls = llm.calls;
+    const first = await runLead(m.id);
+    expect(first.tier).toBe("hot");
+    const lid = `whatsapp:${m.externalId}`;
+    const alerts = async () => (await stats()).slack.messages.filter((s) => s.metadata?.event_payload?.leadId === lid).length;
+    expect(await alerts()).toBe(1);
+
+    // The worker posted, then died before recording "sent": the row is stuck in `sending`, the step unfinished.
+    await db().outbox.update({ where: { idempotencyKey: `slack:${first.leadId}` }, data: { state: "sending", sendingSince: new Date(Date.now() - 60_000) } });
+    await db().leadStep.update({ where: { leadId_step: { leadId: first.leadId!, step: "notify" } }, data: { state: "running" } });
+    await db().leadStep.update({ where: { leadId_step: { leadId: first.leadId!, step: "sheet" } }, data: { state: "pending" } });
+    await db().inboundMessage.update({ where: { id: m.id }, data: { status: "processing" } });
+
+    await runLead(m.id); // the retried job
+    expect(await alerts()).toBe(1);
+    const step = await db().leadStep.findUniqueOrThrow({ where: { leadId_step: { leadId: first.leadId!, step: "notify" } } });
+    expect(step.detail).toEqual({ result: "reconciled" });
+    expect((await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `slack:${first.leadId}` } })).state).toBe("sent");
+    expect(llm.calls - calls).toBe(1); // extract was already done: the model was not asked again
+    expect((await db().leadStep.findUniqueOrThrow({ where: { leadId_step: { leadId: first.leadId!, step: "sheet" } } })).detail).toEqual({ result: "already-sent" });
+  });
+
+  it("a stale claim whose send never happened is sent (once)", async () => {
+    const key = `test:${sandbox}:stale`;
+    await db().outbox.create({ data: { idempotencyKey: key, kind: "slack", tenantId, sandboxId: sandbox, payload: {}, state: "sending", sendingSince: new Date(Date.now() - 60_000) } });
+    let sends = 0;
+    const o = { kind: "slack" as const, tenantId, sandboxId: sandbox, payload: {} };
+    expect(await sendOnce(key, o, async () => { sends++; return "id-1"; }, async () => null)).toBe("sent");
+    expect(await sendOnce(key, o, async () => { sends++; return "id-2"; }, async () => null)).toBe("already-sent");
+    expect(sends).toBe(1);
+  });
+});
