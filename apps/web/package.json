@@ -3,15 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "next dev -p 3000", "build": "next build", "start": "next start -p 3000" },
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "e2e": "playwright test"
+  },
   "dependencies": {
-    "@lr/core": "workspace:*",
-    "@lr/service": "workspace:*",
-    "@lr/db": "workspace:*",
     "@lr/adapters": "workspace:*",
+    "@lr/core": "workspace:*",
+    "@lr/db": "workspace:*",
+    "@lr/service": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
+    "lucide-react": "^1.90.0",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tailwindcss": "^4.3.5"
   },
-  "devDependencies": { "@types/react": "^19.3.3", "@types/react-dom": "^19.3.0" }
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
 }

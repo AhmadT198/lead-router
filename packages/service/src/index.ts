@@ -17,3 +17,7 @@ export * from "./google";
 export * from "./gmail";
 export * from "./telemetry";
 export * from "./metrics-http";
+export * from "./demo-api";
+export * from "./demo-presets";
+export * from "./admin-api";
+export * from "./admin-auth";

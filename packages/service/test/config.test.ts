@@ -34,11 +34,15 @@ describe("QStash", () => {
 });
 
 describe("public deploy secrets", () => {
-  const pub = { ...base, DEPLOY_ENV: "public", CRON_SECRET: "c".repeat(40) };
+  const pub = { ...base, DEPLOY_ENV: "public", CRON_SECRET: "c".repeat(40), ADMIN_TOKEN: "a".repeat(32) };
   it("needs a real cron secret", () => {
     expect(() => parseConfig({ ...pub, CRON_SECRET: "" })).toThrow(/CRON_SECRET/);
     expect(() => parseConfig({ ...pub, CRON_SECRET: "local-only-cron-secret-change-me-in-production-32" })).toThrow(/CRON_SECRET/);
     expect(parseConfig(pub).CRON_SECRET).toHaveLength(40);
+  });
+  it("needs an admin token", () => {
+    expect(() => parseConfig({ ...pub, ADMIN_TOKEN: "" })).toThrow(/ADMIN_TOKEN/);
+    expect(() => parseConfig({ ...pub, ADMIN_TOKEN: "short" })).toThrow(/ADMIN_TOKEN/);
   });
   it("refuses the qstash-dev signing keys on QStash", () => {
     const q = { ...pub, QUEUE_BACKEND: "qstash", QSTASH_TOKEN: "tok", QSTASH_CURRENT_SIGNING_KEY: "sig_real_current", QSTASH_NEXT_SIGNING_KEY: "sig_real_next" };

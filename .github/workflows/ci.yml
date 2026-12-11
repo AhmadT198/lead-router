@@ -1,4 +1,4 @@
-# Typecheck, unit + integration tests, the web build, and the 20-lead suite against the production edition.
+# Typecheck, unit + integration tests, the web build, the 20-lead suite against the production edition, and the browser tests.
 # Uses the same Compose stack as local development; .env.example's local-only values are all it needs.
 name: ci
 on:
@@ -25,7 +25,11 @@ jobs:
       - name: Start the mock services
         run: (pnpm mocks > .tmp-mocks.log 2>&1 &) && for _ in $(seq 1 30); do curl -sf localhost:4010/_health && break; sleep 1; done
       - run: pnpm test
-      - run: pnpm --filter @lr/web build
+      - name: Build the web app (standalone, with its static files and images beside it)
+        run: |
+          pnpm --filter @lr/web build
+          cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          cp -r apps/web/public apps/web/.next/standalone/apps/web/public
       - name: Start web and worker (a "day" is 30 s for the suite)
         env: { FOLLOWUP_UNIT_SECONDS: "30" }
         run: |
@@ -35,6 +39,15 @@ jobs:
       - name: The 20-lead suite (production edition)
         env: { FOLLOWUP_UNIT_SECONDS: "30" }
         run: pnpm suite --target prod
+      - name: Browser tests (the demo script, axe at 4 widths in light and dark)
+        env: { FOLLOWUP_UNIT_SECONDS: "30" }
+        run: |
+          pnpm --filter @lr/web exec playwright install --with-deps chromium
+          pnpm --filter @lr/web e2e
+      - name: Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: playwright-traces, path: apps/web/test-results, if-no-files-found: ignore }
       - name: Logs
         if: failure()
         run: tail -n 100 .tmp-*.log

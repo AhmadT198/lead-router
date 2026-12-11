@@ -13,3 +13,4 @@ load/out/
 n8n/.data/
 suite/out/
 packages/db/src/generated/
+apps/web/AGENTS.md

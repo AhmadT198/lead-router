@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./tracing": "./src/tracing.ts"
+    "./tracing": "./src/tracing.ts",
+    "./demo-presets": "./src/demo-presets.ts",
+    "./admin-auth": "./src/admin-auth.ts"
   },
   "dependencies": {
     "@lr/adapters": "workspace:*",

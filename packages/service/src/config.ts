@@ -17,6 +17,8 @@ const Env = z.object({
   PUBLIC_BASE_URL: z.string().default("http://localhost:3000"),
   /** Bearer token for cron-style endpoints (the Gmail poll, the sweeper). */
   CRON_SECRET: z.string().default(""),
+  /** Opens /admin (dead letters, Replay, counters). Empty: open locally, refused on a public deploy. */
+  ADMIN_TOKEN: z.string().default(""),
   DEFAULT_TENANT_SLUG: z.string().default("pixel-pine"),
   WHATSAPP_APP_SECRET: z.string().min(16),
   WHATSAPP_VERIFY_TOKEN: z.string().min(8),
@@ -96,6 +98,7 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
       if (c[k].startsWith("local-only")) throw new Error(`Bad configuration: ${k} is the local default`);
     }
     if (!c.INTAKE_TOKEN) throw new Error("Bad configuration: INTAKE_TOKEN is required in production");
+    if (c.ADMIN_TOKEN.length < 24) throw new Error("Bad configuration: ADMIN_TOKEN must be a random value of 24+ characters on a public deploy");
     if (c.CRON_SECRET.length < 32 || c.CRON_SECRET.startsWith("local-only")) throw new Error("Bad configuration: CRON_SECRET must be a random value of 32+ characters in production");
     if (c.QUEUE_BACKEND === "qstash") {
       // With the qstash-dev keys (published by Upstash) anyone could sign a job call, e.g. send a follow-up early.
