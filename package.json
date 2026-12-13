@@ -24,8 +24,11 @@
     "schema:json": "tsx packages/core/scripts/write-schema.ts",
     "mocks": "tsx --env-file-if-exists=.env mocks/src/main.ts",
     "suite": "tsx --env-file-if-exists=.env suite/run.ts",
+    "race": "tsx --env-file-if-exists=.env suite/race.ts",
     "n8n:build": "tsx n8n/build.ts",
     "n8n:setup": "tsx --env-file=.env n8n/setup.ts",
+    "n8n:record": "tsx --env-file=.env n8n/record-run.ts",
+    "n8n:screenshot": "tsx --env-file=.env n8n/screenshot-canvas.ts",
     "n8n:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile n8n up -d n8n"
   },
   "dependencies": {
@@ -36,6 +39,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",
     "tsx": "4.23.15",
     "typescript": "5.9.3",

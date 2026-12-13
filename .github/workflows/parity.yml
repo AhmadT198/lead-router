@@ -23,14 +23,15 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: cp .env.example .env
       - run: pnpm install --frozen-lockfile
-      - run: pnpm infra:up
+      - name: Start Postgres and Redis (retried: Docker Hub pulls fail now and then)
+        run: for i in 1 2 3; do pnpm infra:up && exit 0; echo "attempt $i failed, retrying"; sleep 30; done; exit 1
       - run: pnpm --filter @lr/db migrate:deploy
       - name: Start the mock services
         run: (pnpm mocks > .tmp-mocks.log 2>&1 &) && for _ in $(seq 1 30); do curl -sf localhost:4010/_health && break; sleep 1; done
       - name: n8n edition
         run: |
           echo "N8N_OWNER_PASSWORD=Ci$(openssl rand -hex 12)7" >> "$GITHUB_ENV"
-          pnpm n8n:up
+          for i in 1 2 3; do pnpm n8n:up && break; [ "$i" = 3 ] && exit 1; sleep 30; done
           for _ in $(seq 1 90); do curl -sf localhost:5678/healthz/readiness && break; sleep 2; done
       - run: pnpm n8n:setup --create-owner
       - run: pnpm suite --target n8n

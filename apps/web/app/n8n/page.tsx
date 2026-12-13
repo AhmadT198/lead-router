@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
 import workflow from "../../../../n8n/lead-router.workflow.json" with { type: "json" };
+import recording from "../../../../n8n/run-recording.json" with { type: "json" };
 
 export const metadata: Metadata = { title: "n8n edition" };
 
@@ -22,9 +23,16 @@ const group = (g: (typeof GROUPS)[number]) => {
   return a < 0 || b < 0 ? [] : nodes.slice(a, b + 1);
 };
 
+type NodeRun = { node: string; startMs: number; tookMs: number; items: number };
+const runs = (recording as { nodes: NodeRun[] }).nodes;
+const at = (name: string) => runs.find((r) => r.node === name);
+const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const unit = Number(/was (\d+) s/.exec((recording as { about: string }).about)?.[1] ?? 30);
+
 const COMPARE: [string, string, string][] = [
   ["The same message twice", "Remove Duplicates node, keyed on channel and message id", "Unique key in Postgres on channel and message id"],
   ["The same person again", "Searches HubSpot for likely matches, applies the same matching rules, then creates or updates", "Matches in Postgres by email, phone or a close name at the same company, under a lock"],
+  ["One new person on two channels at the same moment", "Two HubSpot contacts in 10 of 10 trials: both runs search before either creates", "One contact in 10 of 10 trials"],
   ["HubSpot's 100 requests per 10 s", "Each run calls HubSpot on its own; nothing counts across runs", "One budget of 90 per 10 s in Redis, shared by every worker, and batched writes"],
   ["A crash halfway", "The run fails; the error workflow posts to Slack", "Finished steps are skipped on retry, and every write goes through an outbox, so nothing is sent twice"],
   ["Seeing what happened", "n8n's execution log", "Traces from webhook to HubSpot, Prometheus metrics and a Grafana dashboard"],
@@ -45,6 +53,53 @@ export default function N8n() {
         </a>
         <a className="btn btn-secondary" href="https://github.com/AhmadT198/lead-router/blob/main/n8n/SETUP.md">Read the setup guide</a>
       </div>
+
+      <h2 className="mt-10 text-xl font-semibold">The workflow in n8n</h2>
+      <div className="mt-3 overflow-x-auto rounded-panel border border-line bg-surface" tabIndex={0} role="region" aria-label="Workflow canvas, scrolls sideways">
+        <picture>
+          <source srcSet="/img/n8n-canvas-dark.png" media="(prefers-color-scheme: dark)" />
+          <img
+            src="/img/n8n-canvas-light.png" width={5028} height={540} className="h-[270px] w-auto max-w-none"
+            alt="The n8n canvas: three webhooks (form, WhatsApp, email) join into one line of nodes: normalize, answer the webhook, drop repeats, read the lead with the model, tier, spam check, HubSpot search and upserts, Slack alert for hot leads, sheet row, then three follow-ups with waits for day 2 and day 5 and a reply check before each."
+          />
+        </picture>
+      </div>
+      <p className="mt-2 text-sm text-muted">Scroll sideways to follow it from the webhooks to the third follow-up. n8n {(recording as { n8nVersion: string }).n8nVersion}.</p>
+
+      <h2 className="mt-10 text-xl font-semibold">One recorded run</h2>
+      <p className="mt-3 text-base leading-relaxed text-muted">
+        A hot WhatsApp lead (&ldquo;{(recording as { message: string }).message}&rdquo;) through the workflow above, against the mock services, with a
+        day shortened to {unit} s. The webhook was answered after {secs(at("Answer the webhook")!.startMs)}, the HubSpot contact and deal and the
+        Slack alert were done by {secs(at("Slack alert")!.startMs + at("Slack alert")!.tookMs)}, and the day-0 follow-up went out at{" "}
+        {secs(at("Send follow-up 1")!.startMs)}. The day-2 and day-5 follow-ups followed at {secs(at("Send follow-up 2")!.startMs)} and{" "}
+        {secs(at("Send follow-up 3")!.startMs)}, each after checking HubSpot that the lead hadn&apos;t replied.
+      </p>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-medium text-accent-text">Every node in the run ({runs.length})</summary>
+        <div className="mt-2 overflow-x-auto rounded-panel border border-line" tabIndex={0} role="region" aria-label="Node runs, scrolls sideways on small screens">
+          <table className="tabular w-full min-w-[480px] border-collapse bg-surface text-sm">
+            <caption className="sr-only">Each node of the recorded run, when it started and how long it took</caption>
+            <thead className="bg-surface-2 text-left text-xs text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">Node</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Started after</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Took</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Items out</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={`${r.node}-${r.startMs}`} className="border-t border-line">
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal">{r.node}</th>
+                  <td className="px-3 py-1.5 text-right">{secs(r.startMs)}</td>
+                  <td className="px-3 py-1.5 text-right">{r.tookMs} ms</td>
+                  <td className="px-3 py-1.5 text-right">{r.items}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
       <h2 className="mt-10 text-xl font-semibold">What the workflow does</h2>
       <ol className="mt-4 grid gap-4 md:grid-cols-2">

@@ -83,7 +83,7 @@ test("free text: a missing field is named, and what was typed stays", async ({ p
   await page.getByRole("button", { name: "Clear board" }).click();
 });
 
-const PAGES = ["/", "/scale", "/n8n", "/admin"];
+const PAGES = ["/", "/scale", "/n8n", "/admin", "/video"];
 for (const scheme of ["light", "dark"] as const) {
   for (const width of [1440, 768, 390, 320]) {
     test(`axe and layout, ${scheme}, ${width} px`, async ({ page }) => {

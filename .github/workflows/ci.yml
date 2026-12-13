@@ -19,7 +19,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: cp .env.example .env
       - run: pnpm install --frozen-lockfile
-      - run: pnpm infra:up
+      - name: Start Postgres and Redis (retried: Docker Hub pulls fail now and then)
+        run: for i in 1 2 3; do pnpm infra:up && exit 0; echo "attempt $i failed, retrying"; sleep 30; done; exit 1
       - run: pnpm --filter @lr/db migrate:deploy
       - run: pnpm typecheck
       - name: Start the mock services
@@ -39,6 +40,8 @@ jobs:
       - name: The 20-lead suite (production edition)
         env: { FOLLOWUP_UNIT_SECONDS: "30" }
         run: pnpm suite --target prod
+      - name: The race (one new person on two channels at the same moment must be one contact)
+        run: pnpm race --target prod --trials 5
       - name: Browser tests (the demo script, axe at 4 widths in light and dark)
         env: { FOLLOWUP_UNIT_SECONDS: "30" }
         run: |
