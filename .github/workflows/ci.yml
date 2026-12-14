@@ -19,7 +19,7 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: cp .env.example .env
       - run: pnpm install --frozen-lockfile
-      - name: Start Postgres and Redis (retried: Docker Hub pulls fail now and then)
+      - name: Start Postgres and Redis, retrying failed Docker Hub pulls
         run: for i in 1 2 3; do pnpm infra:up && exit 0; echo "attempt $i failed, retrying"; sleep 30; done; exit 1
       - run: pnpm --filter @lr/db migrate:deploy
       - run: pnpm typecheck
