@@ -203,8 +203,11 @@ edition gets the same prompt.
   Prometheus, so a cluster scrape was not tried either.
 - **The public guards** are tested locally (unit tests with Cloudflare's test keys, and a browser run in public
   mode) and on the live site from outside (a send without the bot check or with a made-up cookie is refused, the
-  cron needs its secret, the form intake its token, unsigned job calls are refused). A full lead on the live site
-  (Turnstile passing, then QStash calling back) waits for the live domain to be added to the Turnstile widget.
+  cron needs its secret, the form intake its token, unsigned job calls are refused). A sample lead was sent on the
+  live site from a real Chrome on 2026-12-14: the bot check passed, QStash called back and all six steps finished.
+  Not tried on the live site: "Skip ahead", "Reply as lead", free text with the live model, and the nightly cleanup
+  running on its own schedule. Headless browsers fail Cloudflare's bot check, so automated browser tests can't run
+  against the live site.
 - **The scheduled GitHub workflow** is not switched on for the live site (no `LR_BASE_URL`): its Gmail poll would
   fail there, since Gmail isn't connected.
 - **Run `pnpm test` with no worker running.** The tests share the database with any local worker, whose HubSpot
