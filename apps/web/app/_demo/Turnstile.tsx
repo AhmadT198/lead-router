@@ -29,7 +29,10 @@ export function Turnstile({ onToken, onProblem }: { onToken: (t: string | null) 
           if (gone) return true;
           onToken(null);
           // https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/
-          onProblem(String(code ?? "").startsWith("6") ? "The bot check didn't pass. Reload the page to try again." : "The bot check couldn't start. Check your connection, then reload the page.");
+          const c = String(code ?? "");
+          onProblem(c.startsWith("6") ? "The bot check didn't pass. Reload the page to try again."
+            : c.startsWith("11") ? "The bot check isn't set up for this address yet, so sending is off for now."
+            : "The bot check couldn't start. Check your connection, then reload the page.");
           return true;
         },
       });

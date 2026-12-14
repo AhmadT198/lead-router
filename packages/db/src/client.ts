@@ -1,6 +1,7 @@
 // One Prisma client per process, on the node-postgres driver (works with Supabase's transaction pooler).
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/client";
+import { pgConfig } from "./tls";
 
 export * from "./generated/client";
 
@@ -16,7 +17,7 @@ export function db(): PrismaClient {
   const schema = schemaOf(url);
   // pg_trgm (similarity, the % operator) lives in public locally and in "extensions" on Supabase: both on the path.
   const adapter = new PrismaPg(
-    { connectionString: url, max: Number(process.env.DB_POOL_MAX ?? 10), options: `-c search_path=${schema},public,extensions` },
+    { ...pgConfig(url), max: Number(process.env.DB_POOL_MAX ?? 10), options: `-c search_path=${schema},public,extensions` },
     { schema },
   );
   return (client = new PrismaClient({ adapter }));

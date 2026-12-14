@@ -9,6 +9,8 @@ Both pass the same 20-lead test suite.
 
 The sample business is Pixel & Pine Studio, a made-up web studio. Every lead in this repo is fake.
 
+**Live demo:** https://lead-router-lilac.vercel.app (Vercel, QStash, Supabase; nothing you send there leaves the app).
+
 ## The business case
 
 A small studio gets inquiries in three places. Replies are slow when someone has to notice the message first. The
@@ -131,6 +133,20 @@ Then open http://localhost:3000.
   Postgres in the `lead_router` schema. `apps/web/vercel.json` adds a nightly cron that removes demo boards idle for
   a day and runs the sweeper.
 
+**Deploying to Vercel** (what was run for the live demo):
+1. `node packages/db/scripts/migrate-remote.mjs <env file> <URL variable>`: pg_trgm in `extensions`, then
+   `prisma migrate deploy` into `lead_router`. TLS is verified against Supabase's pinned root
+   (`packages/db/supabase-root-2021.pem`, also used by the app's client).
+2. `pnpm exec tsx scripts/vercel-setup.ts [https://<production domain>]`: creates the project (root `apps/web`) and
+   sets its production variables from the sibling projects' env files and this app's own `.env.prod` (made on the
+   first run). Run it again with the domain once it is known, for `PUBLIC_BASE_URL`.
+3. Deploy from a clean export of the repo's files, so nothing ignored (`.env*`) is uploaded: copy
+   `git ls-files --cached --others --exclude-standard` to a folder, put the project link in its `.vercel/`, then
+   `npx vercel@69 deploy --prod`. `.vercelignore` blocks `.env*` as a second lock.
+
+The database URL is Supabase's session pooler (port 5432): the transaction pooler may drop the `search_path`
+startup option that the raw SQL and the trigram match rely on.
+
 **The public demo's guards** (on whenever `VERCEL_ENV` or `DEPLOY_ENV=public` is set):
 - A new visitor passes Cloudflare Turnstile once, before their board exists. A cookie only counts if the server made
   that board, so a hand-made cookie can't skip the check.
@@ -186,7 +202,11 @@ edition gets the same prompt.
   scrape job's name. The worker's `/metrics` shows the gauge; the panel's query was not run against Prometheus, and the chart ships no
   Prometheus, so a cluster scrape was not tried either.
 - **The public guards** are tested locally (unit tests with Cloudflare's test keys, and a browser run in public
-  mode). Turnstile with the real site key, and the cron on Vercel, are checked only once deployed.
+  mode) and on the live site from outside (a send without the bot check or with a made-up cookie is refused, the
+  cron needs its secret, the form intake its token, unsigned job calls are refused). A full lead on the live site
+  (Turnstile passing, then QStash calling back) waits for the live domain to be added to the Turnstile widget.
+- **The scheduled GitHub workflow** is not switched on for the live site (no `LR_BASE_URL`): its Gmail poll would
+  fail there, since Gmail isn't connected.
 - **Run `pnpm test` with no worker running.** The tests share the database with any local worker, whose HubSpot
   batch loop then claims the tests' outbox rows and makes the tracing and 429 tests fail now and then. CI runs the
   tests before it starts a worker.
