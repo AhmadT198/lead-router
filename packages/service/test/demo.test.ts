@@ -8,6 +8,7 @@ import { closeDb, db } from "@lr/db";
 import { closeDeps, closeQueue, config, runLead, setDeps, simulateWhatsapp, skipAhead } from "../src";
 
 const run = Date.now().toString(36);
+const digits = String(Math.floor(Math.random() * 10_000)).padStart(4, "0"); // a phone of its own each run: the mock counts sends per recipient
 const sandboxes = [`t-${run}-a`, `t-${run}-b`];
 const DAY = config().FOLLOWUP_UNIT_SECONDS * 1000;
 const extraction: LeadExtraction = {
@@ -40,7 +41,7 @@ afterAll(async () => {
 describe("skip ahead", () => {
   it("sends day 0, then day 2 after a skip; a reply stops day 5", async () => {
     const [s] = sandboxes as [string];
-    const phone = `+1555017${run.slice(-4).replace(/\D/g, "0").padStart(4, "0")}`;
+    const phone = `+1555017${digits}`;
     await say(s, phone, "Hi! We'd love an online shop for our pottery, about $2.5k.");
     expect(outcomes((await skipAhead(s, 0)).followups)).toEqual(["sent"]); // day 0 is due at once
     expect(outcomes((await skipAhead(s, DAY)).followups)).toEqual([]); // day 1: nothing
@@ -53,7 +54,7 @@ describe("skip ahead", () => {
   it("due dates for a contact made after a skip are on the sandbox clock", async () => {
     const [, s] = sandboxes as [string, string];
     await skipAhead(s, 2 * DAY);
-    const phone = `+1555016${run.slice(-4).replace(/\D/g, "0").padStart(4, "0")}`;
+    const phone = `+1555016${digits}`;
     await say(s, phone, "Hello, interested in an online shop.");
     const r = await skipAhead(s, 0);
     expect(outcomes(r.followups)).toEqual(["sent"]); // day 0 only, not day 2

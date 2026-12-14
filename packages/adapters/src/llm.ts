@@ -43,6 +43,14 @@ const recordLead = tool({
 
 export type ChainOptions = { keys: Keys; specs: string[]; timeoutMs?: number; beforeCall?: () => Promise<void> };
 
+/** Models sometimes write the word "null" (or "") into an optional field instead of null: read those as null. */
+const OPTIONAL_TEXT = ["name", "company", "email", "phone", "timeline"] as const;
+export function nullWords(x: LeadExtraction): LeadExtraction {
+  const out = { ...x };
+  for (const k of OPTIONAL_TEXT) { const v = out[k]; if (typeof v === "string" && /^(null|none|n\/a|)$/i.test(v.trim())) out[k] = null; }
+  return out;
+}
+
 export class ChainLlm implements Llm {
   constructor(private o: ChainOptions) {}
   async extract(msg: InboundMessage, scoringRules: string): Promise<{ value: LeadExtraction; model: string }> {
@@ -58,7 +66,7 @@ export class ChainLlm implements Llm {
         const call = r.toolCalls.find((c) => c.toolName === "record_lead");
         const parsed = call ? LeadExtraction.safeParse(call.input) : null;
         if (!parsed?.success) throw new ModelFailure("no usable lead record");
-        return { value: parsed.data, model: spec };
+        return { value: nullWords(parsed.data), model: spec };
       } catch (e) {
         if (!isServiceError(e)) throw e;
         tried.push({ spec, why: String((e as Error).message ?? e).slice(0, 160) });

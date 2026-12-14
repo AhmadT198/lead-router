@@ -3,7 +3,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { parseEmail, parseForm, parseWhatsapp, verifyWhatsapp, type InboundMessage, type WhatsAppWebhook } from "@lr/core";
-import { config } from "./config";
+import { config, isPublicDeploy } from "./config";
 import { intake, type IntakeContext } from "./intake";
 import { queue } from "./queue";
 import { defaultTenant } from "./tenant";
@@ -58,6 +58,11 @@ const FormBody = z.object({
 });
 
 export async function formPost(req: Request): Promise<Response> {
+  // On a public deploy an open form endpoint would let anyone spend the shared model budget. The real site's form
+  // posts through its own backend with the token; the demo page uses /api/demo/send, which has its own guards.
+  if (isPublicDeploy(process.env) && !sameSecret(req.headers.get("authorization") ?? "", `Bearer ${config().INTAKE_TOKEN}`)) {
+    return json(401, { ok: false, error: "unauthorized" });
+  }
   const b = FormBody.safeParse(await req.json().catch(() => null));
   if (!b.success) return json(400, { ok: false, error: "invalid form", issues: b.error.issues.map((i) => i.path.join(".")) });
   if (b.data.website) return json(200, { ok: true, results: [] }); // a bot: look accepted, store nothing

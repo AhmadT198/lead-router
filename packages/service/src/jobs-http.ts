@@ -7,6 +7,7 @@ import { config } from "./config";
 import { sendFollowup } from "./followups";
 import { deadLetter, processLead } from "./jobs";
 import { queue } from "./queue";
+import { cleanupSandboxes } from "./demo-api";
 import { sweepFollowups, sweepStuck } from "./sweep";
 import { metrics } from "./telemetry";
 
@@ -56,4 +57,16 @@ export async function sweepPost(req: Request): Promise<Response> {
   const requeued = await sweepStuck(queue());
   const followups = await sweepFollowups();
   return json(200, { ok: true, requeued, followups: followups.length });
+}
+
+/**
+ * The nightly Vercel cron (a GET with CRON_SECRET as a bearer token): removes demo boards idle for a day, then runs
+ * the sweeper too, since Vercel's free plan runs crons once a day.
+ */
+export async function cleanupGet(req: Request): Promise<Response> {
+  if (!cronAuthorized(req)) return json(401, { ok: false, error: "unauthorized" });
+  const removed = await cleanupSandboxes();
+  const requeued = await sweepStuck(queue());
+  const followups = await sweepFollowups();
+  return json(200, { ok: true, removed, requeued, followups: followups.length });
 }

@@ -3,7 +3,9 @@
 // Follow-up #1 is the day-0 acknowledgement of their first message and always goes, as in the n8n edition.
 // At most once: a send that died mid-flight is marked failed, not repeated (there's no way to ask "did it arrive?").
 import { db } from "@lr/db";
-import { getDeps } from "./deps";
+import { config } from "./config";
+import { outbound } from "./deps";
+import { norm } from "./standins";
 import { sendOnce } from "./outbox";
 import { metrics, withSpan } from "./telemetry";
 
@@ -26,10 +28,22 @@ async function sendIt(followupId: string): Promise<FollowupResult> {
     return { followupId, outcome: "stopped" };
   }
   const to = f.channel === "whatsapp" ? { phone: f.recipient, email: null } : { email: f.recipient, phone: null };
+  if (!realSendAllowed(f.recipient)) {
+    await db().followup.update({ where: { id: f.id }, data: { state: "stopped", stoppedReason: "recipient not on FOLLOWUP_REAL_ALLOWLIST; not sent" } });
+    return { followupId, outcome: "not-allowed" };
+  }
   const result = await sendOnce(`followup:${f.id}`, { kind: "followup", tenantId: f.tenantId, sandboxId: f.sandboxId, payload: { n: f.n, to } },
-    async () => (await getDeps().sender.send({ followupId: f.id, n: f.n, channel: f.channel, to, text: f.text })).id);
+    async () => (await outbound(f).sender.send({ followupId: f.id, n: f.n, channel: f.channel, to, text: f.text })).id);
   await db().followup.update({ where: { id: f.id }, data: result === "skipped-unknown" ? { state: "stopped", stoppedReason: "delivery unknown after a crash; not re-sent" } : { state: "sent", sentAt: new Date() } });
   return { followupId, outcome: result };
+}
+
+/** Real follow-ups (FOLLOWUP_MODE=real, not OUTBOUND=record) go only to the allowlist; the mock and the record mode to anyone. */
+export function realSendAllowed(recipient: string | null): boolean {
+  const c = config();
+  if (c.FOLLOWUP_MODE !== "real" || c.OUTBOUND === "record") return true;
+  const list = c.FOLLOWUP_REAL_ALLOWLIST.split(",").map((s) => s.trim()).filter(Boolean).map(norm);
+  return !!recipient && list.includes(norm(recipient));
 }
 
 /**

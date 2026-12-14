@@ -126,12 +126,27 @@ Then open http://localhost:3000.
   and optionally its own Postgres and Redis. It also ships migrations as init containers, the Grafana dashboard
   and a `helm test` smoke test. `values-kind.yaml` is what CI installs.
 - **Images:** `deploy/docker/{web,worker,mocks}.Dockerfile`, distroless and non-root.
-- **Serverless (Vercel + QStash):** the code supports it (`QUEUE_BACKEND=qstash`), but it is **not deployed yet**.
-  The public demo also needs Turnstile, per-network limits and a daily model budget first. Until those exist,
-  the demo API refuses to run on a public deploy.
+- **Serverless (Vercel + QStash):** `apps/web` on Vercel, with `QUEUE_BACKEND=qstash` (each job is a signed
+  callback to `/api/jobs/<name>`), `REDIS_CLIENT=rest` (the shared Upstash database over its REST API) and
+  Postgres in the `lead_router` schema. `apps/web/vercel.json` adds a nightly cron that removes demo boards idle for
+  a day and runs the sweeper.
 
-A public deploy refuses to start with any local default: the sandbox header, open metrics, the example secrets, or
-a missing `INTAKE_TOKEN`, `CRON_SECRET` or `ADMIN_TOKEN`.
+**The public demo's guards** (on whenever `VERCEL_ENV` or `DEPLOY_ENV=public` is set):
+- A new visitor passes Cloudflare Turnstile once, before their board exists. A cookie only counts if the server made
+  that board, so a hand-made cookie can't skip the check.
+- Per network, per hour: 60 actions, 20 new boards, 30 sample messages and 10 messages of the visitor's own.
+- One daily model budget for the whole app (`DAILY_LLM_CALLS`, default 300). The sample messages and "Reply as
+  lead" replay answers recorded from Gemini (`pnpm record:ai`, in `fixtures/recordings/extract.json`), so they cost
+  nothing. Only the visitor's own text calls the live model, and it is refused once the budget is spent.
+- `OUTBOUND=record`: nothing leaves the app. The CRM is the `CrmMirror` table, and alerts, sheet rows and
+  follow-ups are only recorded. The board says so.
+- If the limits can't be checked (Redis down), the demo pauses rather than letting requests through.
+- Demo boards on QStash queue no delayed follow-up jobs (each would use the shared daily quota). The day-0
+  follow-up goes at once and "Skip ahead" sends the rest.
+
+A public deploy refuses to start with any local default: the sandbox header, open metrics, the example secrets, a
+missing `INTAKE_TOKEN`, `CRON_SECRET`, `ADMIN_TOKEN` or `TURNSTILE_SECRET_KEY`, `OUTBOUND` other than `record`, or
+the mock model. The form intake also needs `INTAKE_TOKEN` there, so no one can spend the model budget through it.
 
 ## Handover
 
@@ -165,7 +180,16 @@ edition gets the same prompt.
   Meta's documented request shapes.
 - **Load tests:** one machine, at most 4 workers and 100 requests per second, with the mock model. The QStash
   backend and more than one web process were not load-tested.
-- **Real follow-up sending:** `FOLLOWUP_REAL_ALLOWLIST` is not enforced yet, so keep `FOLLOWUP_MODE=mock` until it is.
-- **Not built yet:** the public deploy and its guards, and the `/video` page.
+- **Real follow-up sending:** with `FOLLOWUP_MODE=real`, only recipients on `FOLLOWUP_REAL_ALLOWLIST` get a
+  message; anyone else's follow-up is stopped before any request. Tested with a stand-in sender, not real WhatsApp.
+- **The Grafana "Peak workers" panel** counts the worker-only `lr_worker_up` gauge, so it no longer depends on the
+  scrape job's name. The worker's `/metrics` shows the gauge; the panel's query was not run against Prometheus, and the chart ships no
+  Prometheus, so a cluster scrape was not tried either.
+- **The public guards** are tested locally (unit tests with Cloudflare's test keys, and a browser run in public
+  mode). Turnstile with the real site key, and the cron on Vercel, are checked only once deployed.
+- **Run `pnpm test` with no worker running.** The tests share the database with any local worker, whose HubSpot
+  batch loop then claims the tests' outbox rows and makes the tracing and 429 tests fail now and then. CI runs the
+  tests before it starts a worker.
+- **Not built yet:** the `/video` page.
 
 More: [DESIGN.md](DESIGN.md) (the UI's design system) and [PRODUCT.md](PRODUCT.md) (who the site is for).

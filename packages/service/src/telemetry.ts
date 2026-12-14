@@ -100,3 +100,13 @@ export function registerLiveGauges(read: {
     async collect() { const w = await read.hubspotWindow().catch(() => ({ used: NaN, limit: NaN })); this.set(w.used); limit.set(w.limit); },
   });
 }
+
+/**
+ * Set by the worker process only: the dashboard counts workers with count(lr_worker_up), which doesn't depend on
+ * how a cluster's Prometheus names its scrape jobs (compose says "worker", annotation-based Kubernetes scraping
+ * usually says "kubernetes-pods").
+ */
+export function markWorkerProcess() {
+  if (registry.getSingleMetric("lr_worker_up")) return;
+  new Gauge({ name: "lr_worker_up", help: "1 for each running worker process", registers: [registry] }).set(1);
+}

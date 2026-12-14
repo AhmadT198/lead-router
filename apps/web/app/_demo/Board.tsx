@@ -21,11 +21,14 @@ export function TierChip({ tier, score }: { tier: Tier; score: number | null }) 
 
 type Shown = (m: Message) => number;
 
-export function ContactCard({ c, now, shown, onReply, busy }: { c: Contact; now: string; shown: Shown; onReply: (c: Contact) => void; busy: boolean }) {
+export function ContactCard({ c, now, shown, onReply, busy, recordOnly = false }: {
+  c: Contact; now: string; shown: Shown; onReply: (c: Contact) => void; busy: boolean; recordOnly?: boolean;
+}) {
   // The card shows the person's strongest inquiry: a later "yes, let's talk" reply scores lower and says little, and
-  // must not turn a hot lead cold or replace what they need. Highest score first, newest first among equals.
+  // must not turn a hot lead cold or replace what they need. Highest score first; among equals the earlier one, since
+  // a live model can score a keen reply as high as the inquiry it answers.
   const leads = c.messages.map((m) => m.lead).filter((l) => !!l && l.tier !== null && l.tier !== "spam");
-  const ranked = leads.map((l, i) => ({ l: l!, i })).sort((a, b) => (b.l.score ?? -1) - (a.l.score ?? -1) || b.i - a.i).map((x) => x.l);
+  const ranked = leads.map((l, i) => ({ l: l!, i })).sort((a, b) => (b.l.score ?? -1) - (a.l.score ?? -1) || a.i - b.i).map((x) => x.l);
   const pick = <K extends keyof NonNullable<(typeof leads)[number]>>(k: K) => ranked.find((l) => l[k] !== null && l[k] !== undefined)?.[k] ?? null;
   const tier = ranked[0]?.tier ?? null;
   const score = ranked[0]?.score ?? null;
@@ -62,16 +65,16 @@ export function ContactCard({ c, now, shown, onReply, busy }: { c: Contact; now:
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Where this lead went">
         <li className="flex items-center gap-1.5">
           <CheckCircle2 size={16} aria-hidden className={synced ? "text-good" : "text-faint"} />
-          {synced ? <>In HubSpot <span className="tabular text-faint">contact {c.crmId}</span></> : crmQueued ? "HubSpot: in the next batch" : "HubSpot: not yet"}
+          {synced ? (recordOnly ? <>In the CRM copy <span className="text-faint">(the record HubSpot would get)</span></> : <>In HubSpot <span className="tabular text-faint">contact {c.crmId}</span></>) : crmQueued ? "HubSpot: in the next batch" : "HubSpot: not yet"}
         </li>
-        {alerted && <li className="flex items-center gap-1.5"><CheckCircle2 size={16} aria-hidden className="text-good" />Slack alert sent</li>}
+        {alerted && <li className="flex items-center gap-1.5"><CheckCircle2 size={16} aria-hidden className="text-good" />{recordOnly ? "Slack alert recorded, not posted" : "Slack alert sent"}</li>}
       </ul>
 
       <ol className="mt-5 space-y-5 border-t border-line pt-4" aria-label="Messages from this contact">
         {c.messages.map((m) => <MessageRow key={m.id} m={m} shown={shown(m)} />)}
       </ol>
 
-      {c.followups.length > 0 && <Followups list={c.followups} now={now} replied={!!c.repliedAt} />}
+      {c.followups.length > 0 && <Followups list={c.followups} now={now} replied={!!c.repliedAt} recordOnly={recordOnly} />}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <p className="text-sm text-muted">
@@ -108,7 +111,7 @@ export function MessageRow({ m, shown }: { m: Message; shown: number }) {
   );
 }
 
-function Followups({ list, now, replied }: { list: Followup[]; now: string; replied: boolean }) {
+function Followups({ list, now, replied, recordOnly }: { list: Followup[]; now: string; replied: boolean; recordOnly: boolean }) {
   const days = [0, 2, 5];
   return (
     <section className="mt-5 border-t border-line pt-4" aria-label="Follow-ups">
@@ -124,7 +127,7 @@ function Followups({ list, now, replied }: { list: Followup[]; now: string; repl
                 Day {days[f.n - 1] ?? f.n}
               </div>
               <p className="tabular mt-0.5 text-xs text-muted">
-                {f.state === "sent" ? `Sent ${f.sentAt ? clockDay(f.sentAt) : ""}`
+                {f.state === "sent" ? `${recordOnly ? "Due and recorded" : "Sent"} ${f.sentAt ? clockDay(f.sentAt) : ""}`
                   : f.state === "stopped" ? `Stopped: ${f.stoppedReason ?? "stopped"}`
                   : willStop ? "Will stop: lead replied"
                   : `Due ${relative(f.dueAt, now)}`}

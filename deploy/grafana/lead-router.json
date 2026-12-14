@@ -350,7 +350,7 @@
             "type": "prometheus",
             "uid": "prom"
           },
-          "expr": "max_over_time(count(up{job=~\"worker.*\"} == 1)[$__range:5s]) or vector(0)",
+          "expr": "max_over_time(count(lr_worker_up)[$__range:5s]) or vector(0)",
           "refId": "A",
           "instant": true
         }

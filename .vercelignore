@@ -1,0 +1,12 @@
+# Never upload local secrets or local run output. Deploys are made from a clean export of committed files anyway;
+# this is the second lock.
+.env
+.env.*
+!.env.example
+.logs
+**/test-results
+**/playwright-report
+suite/out
+load/out
+**/.tmp*
+**/.next

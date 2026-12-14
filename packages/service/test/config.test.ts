@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../src/config";
 
 const base = { DATABASE_URL: "postgresql://u:p@h:5432/d", WHATSAPP_APP_SECRET: "a-real-secret-0123456789", WHATSAPP_VERIFY_TOKEN: "verify-token-1", INTAKE_TOKEN: "t" };
+/** What every public deploy needs for the demo's guards, so each test below fails on the one thing it checks. */
+const demo = { TURNSTILE_SECRET_KEY: "ts-secret", OUTBOUND: "record", AI_MODE: "recorded" };
 
 describe("config", () => {
   it("allows the test-only sandbox header in local production builds", () => {
@@ -11,7 +13,7 @@ describe("config", () => {
     expect(() => parseConfig({ ...base, VERCEL_ENV: "preview", ALLOW_SANDBOX_HEADER: "1" })).toThrow(/ALLOW_SANDBOX_HEADER/);
     expect(() => parseConfig({ ...base, VERCEL_ENV: "preview", METRICS: "1" })).toThrow(/METRICS/);
     expect(() => parseConfig({ ...base, DEPLOY_ENV: "public", WHATSAPP_APP_SECRET: "local-only-whatsapp-secret-change-me" })).toThrow(/WHATSAPP_APP_SECRET/);
-    expect(() => parseConfig({ ...base, VERCEL_ENV: "production", INTAKE_TOKEN: "" })).toThrow(/INTAKE_TOKEN/);
+    expect(() => parseConfig({ ...base, ...demo, VERCEL_ENV: "production", INTAKE_TOKEN: "" })).toThrow(/INTAKE_TOKEN/);
   });
   it("names what is wrong without echoing values", () => {
     expect(() => parseConfig({ ...base, WHATSAPP_APP_SECRET: "short" })).toThrow(/WHATSAPP_APP_SECRET/);
@@ -34,7 +36,15 @@ describe("QStash", () => {
 });
 
 describe("public deploy secrets", () => {
-  const pub = { ...base, DEPLOY_ENV: "public", CRON_SECRET: "c".repeat(40), ADMIN_TOKEN: "a".repeat(32) };
+  const pub = { ...base, ...demo, DEPLOY_ENV: "public", CRON_SECRET: "c".repeat(40), ADMIN_TOKEN: "a".repeat(32) };
+  it("needs the demo's guards: Turnstile, nothing sent outside, no mock model, REST Redis credentials", () => {
+    expect(parseConfig(pub).OUTBOUND).toBe("record");
+    expect(() => parseConfig({ ...pub, TURNSTILE_SECRET_KEY: "" })).toThrow(/TURNSTILE_SECRET_KEY/);
+    expect(() => parseConfig({ ...pub, OUTBOUND: "services" })).toThrow(/OUTBOUND/);
+    expect(() => parseConfig({ ...pub, AI_MODE: "mock" })).toThrow(/AI_MODE/);
+    expect(() => parseConfig({ ...pub, REDIS_CLIENT: "rest" })).toThrow(/UPSTASH_REDIS_REST/);
+    expect(parseConfig({ ...base, OUTBOUND: "services", AI_MODE: "mock" }).OUTBOUND).toBe("services"); // local: anything goes
+  });
   it("needs a real cron secret", () => {
     expect(() => parseConfig({ ...pub, CRON_SECRET: "" })).toThrow(/CRON_SECRET/);
     expect(() => parseConfig({ ...pub, CRON_SECRET: "local-only-cron-secret-change-me-in-production-32" })).toThrow(/CRON_SECRET/);

@@ -26,6 +26,8 @@ jobs:
       - name: Start the mock services
         run: (pnpm mocks > .tmp-mocks.log 2>&1 &) && for _ in $(seq 1 30); do curl -sf localhost:4010/_health && break; sleep 1; done
       - run: pnpm test
+      - name: The public-demo guards and the pipeline again, on the Redis REST client Vercel uses
+        run: REDIS_CLIENT=rest pnpm exec vitest run packages/service/test/public-demo.test.ts packages/service/test/pipeline.test.ts
       - name: Build the web app (standalone, with its static files and images beside it)
         run: |
           pnpm --filter @lr/web build

@@ -3,7 +3,7 @@ import { startTracing, stopTracing } from "@lr/service/tracing";
 import { startWorker, type Handler } from "@lr/adapters";
 import { closeDb } from "@lr/db";
 import {
-  closeDeps, closeQueue, config, deadLetter, metrics, processLead, queue, sendFollowup, startCrmBatcher, startMetricsServer, sweepFollowups, sweepStuck,
+  closeDeps, closeQueue, config, deadLetter, markWorkerProcess, metrics, processLead, queue, sendFollowup, startCrmBatcher, startMetricsServer, sweepFollowups, sweepStuck,
 } from "@lr/service";
 
 const tracing = startTracing("lead-router-worker");
@@ -34,6 +34,7 @@ const sweeper = setInterval(() => {
   sweepStuck(queue()).then((n) => { if (n) console.log(`sweeper: re-queued ${n} stuck message(s)`); }).catch((e) => console.error("sweeper:", e.message));
   sweepFollowups().then((r) => { if (r.length) console.log(`sweeper: sent ${r.length} overdue follow-up(s)`); }).catch((e) => console.error("sweeper:", e.message));
 }, 60_000);
+markWorkerProcess();
 const metricsServer = startMetricsServer(c.METRICS_PORT);
 console.log(`worker ${process.pid} up: ${workers.length} queue(s), concurrency ${c.WORKER_CONCURRENCY}` +
   `${metricsServer ? `, metrics :${c.METRICS_PORT}` : ""}${tracing ? ", tracing on" : ""}`);

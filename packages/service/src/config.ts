@@ -6,6 +6,10 @@ const Env = z.object({
   DATABASE_URL: z.url(),
   REDIS_URL: z.string().default("redis://localhost:6393"),
   REDIS_PREFIX: z.string().regex(/^[a-z0-9:-]{1,40}$/).default("lr"), // the Redis database is shared with other demos
+  /** tcp: ioredis on REDIS_URL. rest: Upstash's REST API (Vercel, where only the shared database's REST endpoint is used). */
+  REDIS_CLIENT: z.enum(["tcp", "rest"]).default("tcp"),
+  UPSTASH_REDIS_REST_URL: z.string().default(""),
+  UPSTASH_REDIS_REST_TOKEN: z.string().default(""),
   QUEUE_BACKEND: z.enum(["bullmq", "qstash"]).default("bullmq"),
   // QStash (serverless): jobs are HTTP callbacks to PUBLIC_BASE_URL/api/jobs/<name>. Locally the qstash-dev container.
   QSTASH_URL: z.string().default("http://127.0.0.1:8082"),
@@ -36,6 +40,18 @@ const Env = z.object({
   GOOGLE_API_KEY: z.string().default(""),
   NVIDIA_API_KEY: z.string().default(""),
   OPENROUTER_API_KEY: z.string().default(""),
+  /** Model calls per UTC day for the whole app (live and recorded modes; the mock costs nothing). */
+  DAILY_LLM_CALLS: z.coerce.number().int().min(0).default(300),
+
+  // ---- The public demo ----
+  /** Cloudflare Turnstile: a new demo visitor passes it once. Empty: no check (local). Required on a public deploy. */
+  TURNSTILE_SECRET_KEY: z.string().default(""),
+  /**
+   * services: leads go to the configured CRM, Slack, Sheets and follow-up sender (real or the mock server).
+   * record: nothing leaves the app. The CRM is the CrmMirror table and the alerts, sheet rows and follow-ups are
+   * only recorded in the outbox, as the board shows them. A public deploy uses record until real accounts exist.
+   */
+  OUTBOUND: z.enum(["services", "record"]).default("services"),
 
   // ---- CRM ----
   CRM_MODE: z.enum(["mock", "hubspot"]).default("mock"),
@@ -59,6 +75,8 @@ const Env = z.object({
   FOLLOWUP_BASE_URL: z.string().default("http://localhost:4010"),
   FOLLOWUP_UNIT_SECONDS: z.coerce.number().positive().default(86400),
   WHATSAPP_TOKEN: z.string().default(""),
+  /** With FOLLOWUP_MODE=real, the only recipients (E.164 phones or emails, comma-separated) a real follow-up may go to. */
+  FOLLOWUP_REAL_ALLOWLIST: z.string().default(""),
   // ---- Google (Sheets and the Gmail poll): one OAuth client, one refresh token from `pnpm google:auth` ----
   GOOGLE_OAUTH_CLIENT_ID: z.string().default(""),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().default(""),
@@ -97,6 +115,10 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
     for (const k of ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"] as const) {
       if (c[k].startsWith("local-only")) throw new Error(`Bad configuration: ${k} is the local default`);
     }
+    if (!c.TURNSTILE_SECRET_KEY) throw new Error("Bad configuration: TURNSTILE_SECRET_KEY is required on a public deploy");
+    if (c.OUTBOUND !== "record") throw new Error("Bad configuration: OUTBOUND must be record on a public deploy (visitors' leads must not reach real services)");
+    if (c.AI_MODE === "mock") throw new Error("Bad configuration: AI_MODE=mock needs the local mock server; use recorded on a public deploy");
+    if (c.REDIS_CLIENT === "rest" && !(c.UPSTASH_REDIS_REST_URL && c.UPSTASH_REDIS_REST_TOKEN)) throw new Error("Bad configuration: REDIS_CLIENT=rest needs UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN");
     if (!c.INTAKE_TOKEN) throw new Error("Bad configuration: INTAKE_TOKEN is required in production");
     if (c.ADMIN_TOKEN.length < 24) throw new Error("Bad configuration: ADMIN_TOKEN must be a random value of 24+ characters on a public deploy");
     if (c.CRON_SECRET.length < 32 || c.CRON_SECRET.startsWith("local-only")) throw new Error("Bad configuration: CRON_SECRET must be a random value of 32+ characters in production");
@@ -118,3 +140,5 @@ export function isPublicDeploy(env: Record<string, string | undefined>): boolean
 
 let cached: Config | undefined;
 export const config = () => (cached ??= parseConfig(process.env));
+/** Tests that change process.env (a public deploy, a Turnstile key) read the configuration again. */
+export function resetConfig() { cached = undefined; }

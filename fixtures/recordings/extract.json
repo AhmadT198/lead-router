@@ -1,0 +1,178 @@
+{
+  "promptVersion": "extract-v1",
+  "note": "Live model answers for the demo's sample messages, written by pnpm record:ai. AI_MODE=recorded replays them.",
+  "entries": {
+    "2c24e6b804b6d78ce24546cdae89275e": {
+      "label": "F01",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:15.685Z",
+      "value": {
+        "name": "Sara Khan",
+        "company": null,
+        "email": null,
+        "phone": "15550100101",
+        "need": "Build a website chatbot for a dental clinic.",
+        "budget": {
+          "amount": 2000,
+          "currency": "USD"
+        },
+        "timeline": "ASAP",
+        "urgency": "high",
+        "language": "en",
+        "score": 90,
+        "reason": "High score due to a clear project scope, specified budget within our range, and urgent timeline.",
+        "suggestedReply": "Hi Sara! We would love to help you build a chatbot for your dental clinic. Let's discuss your requirements—when would be a good time to chat? - Pixel & Pine Studio",
+        "isSpam": false
+      }
+    },
+    "f23103e7df1797a213fa4b759978ffc9": {
+      "label": "F08",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:16.765Z",
+      "value": {
+        "name": "Promo",
+        "company": null,
+        "email": null,
+        "phone": "15550100999",
+        "need": "Social media followers promotion service",
+        "budget": null,
+        "timeline": null,
+        "urgency": "low",
+        "language": "en",
+        "score": 0,
+        "reason": "This is an unsolicited spam message offering fake followers, which has no relation to the business's web development and automation services.",
+        "suggestedReply": "Hi, we are not interested in this service. Thank you! - Pixel & Pine Studio",
+        "isSpam": true
+      }
+    },
+    "f6eb14b03c8b77f6d23638b0a3bbfe29": {
+      "label": "F19",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:18.116Z",
+      "value": {
+        "name": "Kenji Watanabe",
+        "company": "Watanabe Law",
+        "email": "kenji@watanabe-law.example",
+        "phone": null,
+        "need": "The law firm needs client-intake automation connected to a CRM.",
+        "budget": {
+          "amount": 12000,
+          "currency": "USD"
+        },
+        "timeline": "in 2 weeks",
+        "urgency": "high",
+        "language": "en",
+        "score": 95,
+        "reason": "The lead has a clear business need, a strong budget well above the threshold, an urgent timeline of two weeks, and represents a real law firm.",
+        "suggestedReply": "Hello Kenji, thank you for reaching out to Pixel & Pine Studio! We would love to help Watanabe Law set up your client-intake automation and CRM integration. Let's schedule a brief call to discuss your workflow in detail. Best regards, Pixel & Pine Studio",
+        "isSpam": false
+      }
+    },
+    "d8248488b7ab24eeffdebe3dda25245f": {
+      "label": "F03",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:19.416Z",
+      "value": {
+        "name": "Sarah Khan",
+        "company": "Bright Smile Dental",
+        "email": "sarah@brightsmile-dental.example",
+        "phone": "+1 (555) 010-0101",
+        "need": "Build a chatbot to book appointments and answer insurance questions for three dental clinics.",
+        "budget": null,
+        "timeline": null,
+        "urgency": "medium",
+        "language": "en",
+        "score": 80,
+        "reason": "High-intent lead with a clear business need for multiple clinics, though no budget or specific timeline was stated yet.",
+        "suggestedReply": "Hi Sarah, thanks for following up! We'd love to help Bright Smile Dental set up a custom chatbot for your clinics. Could we schedule a quick call this week to discuss your requirements in more detail? Best, Pixel & Pine Studio",
+        "isSpam": false
+      }
+    },
+    "a551625fbc7147154db0456eeef7cfcc": {
+      "label": "F11",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:20.779Z",
+      "value": {
+        "name": "Diego Fernández",
+        "company": "Café Luna",
+        "email": "diego@cafe-luna.example",
+        "phone": null,
+        "need": "They want a WhatsApp chatbot for taking orders.",
+        "budget": {
+          "amount": 1500,
+          "currency": "USD"
+        },
+        "timeline": "el próximo mes",
+        "urgency": "medium",
+        "language": "es",
+        "score": 90,
+        "reason": "Strong fit with a clear project, specified budget of 1,500 USD, timeline within a month, and a named business.",
+        "suggestedReply": "¡Hola Diego! Qué gran idea implementar un chatbot de WhatsApp para Café Luna. Nos encantaría ayudarte con esto; ¿podríamos agendar una breve llamada esta semana para conocer más detalles? Saludos, Pixel & Pine Studio.",
+        "isSpam": false
+      }
+    },
+    "a4ffa9f5eda75b9fafa615bc1279af10": {
+      "label": "F04",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:22.140Z",
+      "value": {
+        "name": "Marco Rossi",
+        "company": "Rossi Realty",
+        "email": "marco@rossi-realty.example",
+        "phone": null,
+        "need": "A lead-capture website for a real estate agency.",
+        "budget": {
+          "amount": 5000,
+          "currency": "EUR"
+        },
+        "timeline": "Q1",
+        "urgency": "medium",
+        "language": "en",
+        "score": 90,
+        "reason": "Strong fit due to a clear project type, a healthy budget of €5,000, a Q1 timeline, and a named business.",
+        "suggestedReply": "Hello Marco, thank you for reaching out to Pixel & Pine Studio! We would love to help you build a lead-capture website for Rossi Realty. Let's set up a quick call next week to discuss your vision and goals for Q1. Best, Pixel & Pine Studio",
+        "isSpam": false
+      }
+    },
+    "077580a3e7aa55594f8e6579843ac2d7": {
+      "label": "F18",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:23.421Z",
+      "value": {
+        "name": "Ana",
+        "company": null,
+        "email": "ana.k@mailbox.example",
+        "phone": null,
+        "need": "Inquiry about pricing for building a website.",
+        "budget": null,
+        "timeline": null,
+        "urgency": "low",
+        "language": "en",
+        "score": 35,
+        "reason": "The message is a very brief inquiry about website pricing with no budget or timeline provided, making it a weak lead.",
+        "suggestedReply": "Hi Ana, thanks for reaching out to Pixel & Pine Studio! We would love to learn more about your website needs to provide a proper estimate. Could you share a bit more about your project and goals?",
+        "isSpam": false
+      }
+    },
+    "1461d0cbd5f2a53f16758b5640b44280": {
+      "label": "reply",
+      "model": "google:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-14T04:40:27.639Z",
+      "value": {
+        "name": null,
+        "company": null,
+        "email": null,
+        "phone": null,
+        "need": "Schedule a call to discuss a project tomorrow at 10 AM.",
+        "budget": null,
+        "timeline": "Tomorrow at 10",
+        "urgency": "high",
+        "language": "en",
+        "score": 40,
+        "reason": "The message is a follow-up to schedule a meeting, but lacks specifics on the project, company, or budget.",
+        "suggestedReply": "Hello! Tomorrow at 10 AM works for us—looking forward to speaking with you. Best, Pixel & Pine Studio",
+        "isSpam": false
+      }
+    }
+  }
+}

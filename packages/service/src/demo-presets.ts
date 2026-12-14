@@ -12,6 +12,9 @@ export const PRESETS: { id: string; label: string }[] = [
   { id: "F04", label: "Realty agency website" },
   { id: "F18", label: "One-line price question" },
 ];
+/** What "Reply as lead" sends. It has a recorded extraction too, so replying never spends the live AI budget. */
+export const REPLY_TEXT = "Thanks for getting back to me. Yes, let's talk. Does tomorrow at 10 work?";
+
 export const byId = new Map((fixtures.leads as Fixture[]).map((f) => [f.id, f]));
 
 export function demoPresets() {

@@ -9,7 +9,8 @@ import {
 import { Prisma, db } from "@lr/db";
 import { offsetMs } from "./clock";
 import { config } from "./config";
-import { getDeps } from "./deps";
+import { getDeps, outbound } from "./deps";
+import { sendFollowup } from "./followups";
 import { sendOnce } from "./outbox";
 import { queue } from "./queue";
 import { contextFrom, currentTraceparent, metrics, withSpan } from "./telemetry";
@@ -175,10 +176,11 @@ export function crmDeal(contactKey: string, who: Identity, x: LeadExtraction, ti
 async function crm(l: LeadRow, who: Identity, x: LeadExtraction) {
   const c = l.contact!;
   const deal = crmDeal(c.key, who, x, l.tier!);
-  if (config().CRM_SYNC === "inline") {
-    const [r] = await getDeps().crm.upsertBatch([{ contact: crmContact(c), deal }]);
+  const record = config().OUTBOUND === "record";
+  if (config().CRM_SYNC === "inline" || record) { // the mirror is a local table: nothing to batch
+    const [r] = await outbound(l).crm.upsertBatch([{ contact: crmContact(c), deal }]);
     if (r) await db().contact.update({ where: { id: c.id }, data: { crmId: r.contactId, crmDealId: r.dealId } });
-    return { mode: "inline", contactId: r?.contactId, dealId: r?.dealId };
+    return { mode: record ? "mirror" : "inline", contactId: r?.contactId, dealId: r?.dealId };
   }
   // Batched: the crm-batch loop sends up to 100 of these in three requests (see crm-batch.ts).
   await db().outbox.upsert({
@@ -191,7 +193,7 @@ async function crm(l: LeadRow, who: Identity, x: LeadExtraction) {
 
 // ---------- notify: hot leads only, once ----------
 async function notify(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction) {
-  const { notifier } = getDeps();
+  const { notifier } = outbound(l);
   const lid = leadIdOf(msg.channel, msg.externalId);
   const alert = {
     leadId: lid, contactKey: l.contact!.key, name: who.displayName, company: who.displayCompany, need: x.need,
@@ -220,6 +222,14 @@ async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtra
   }));
   await db().followup.createMany({ data: rows, skipDuplicates: true });
   const made = await db().followup.findMany({ where: { contactId: c.id }, select: { id: true, dueAt: true } });
+  if (l.sandboxId && config().QUEUE_BACKEND === "qstash") {
+    // A demo board on QStash: each delayed job is a paid message from a shared daily quota, and the visitor moves
+    // time with "Skip ahead" (which sends what is due) anyway. So send what is due now, queue nothing.
+    // The sweeper still catches anything left overdue.
+    const now = Date.now() + off;
+    for (const f of made) if (f.dueAt.getTime() <= now) await sendFollowup(f.id);
+    return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS, queued: 0 };
+  }
   for (const f of made) {
     await queue().enqueue("send-followup", { followupId: f.id }, { dedupeId: `followup-${f.id}`, delayMs: f.dueAt.getTime() - (Date.now() + off) });
   }
@@ -234,7 +244,7 @@ async function sheet(l: LeadRow, msg: MessageRow, x: LeadExtraction) {
     name: x.name ?? "", company: x.company ?? "", need: x.need, budgetAmount: x.budget?.amount ?? null, budgetCurrency: x.budget?.currency ?? null,
     timeline: x.timeline ?? "", urgency: x.urgency, language: x.language, score: x.score, tier: l.tier!, reason: x.reason,
   };
-  const { sheet: s } = getDeps();
+  const { sheet: s } = outbound(l);
   const result = await sendOnce(`sheet:${l.id}`, { kind: "sheet", tenantId: l.tenantId, sandboxId: l.sandboxId, payload: row },
     async () => { await s.append(row); return lid; },
     async () => ((await s.has(lid)) ? lid : null));

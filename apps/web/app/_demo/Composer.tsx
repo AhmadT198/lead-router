@@ -15,7 +15,11 @@ const SEND_LABEL: Record<Channel, string> = { whatsapp: "Send WhatsApp message",
 export type SendBody = { submissionId: string; channel: Channel; presetId?: string } & Partial<Fields>;
 export type SendOutcome = { ok: boolean; status?: "queued" | "duplicate"; error?: string; field?: string };
 
-export function Composer({ presets, aiMode, onSend }: { presets: Preset[]; aiMode: string; onSend: (b: SendBody) => Promise<SendOutcome> }) {
+export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
+  presets: Preset[]; aiMode: string; onSend: (b: SendBody) => Promise<SendOutcome>;
+  /** Why the visitor's own text can't be sent right now (the day's model budget is spent); empty when it can. */
+  freeTextOff?: string;
+}) {
   const [channel, setChannel] = useState<Channel>("whatsapp");
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [presetId, setPresetId] = useState<string | null>(null);
@@ -129,7 +133,8 @@ export function Composer({ presets, aiMode, onSend }: { presets: Preset[]; aiMod
           {!presetId && aiMode === "mock" && fields.text && (
             <p className="text-xs text-muted">This local build reads your own text with a simple rule-based stand-in for the model.</p>
           )}
-          <button type="submit" className="btn btn-primary w-full" disabled={sending}>
+          {!presetId && freeTextOff && <p className="text-sm text-muted">{freeTextOff}</p>}
+          <button type="submit" className="btn btn-primary w-full" disabled={sending || (!presetId && !!freeTextOff)}>
             <Send size={16} aria-hidden /> {sending ? "Sending…" : SEND_LABEL[channel]}
           </button>
         </form>

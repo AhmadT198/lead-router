@@ -22,6 +22,11 @@ export type Contact = {
 };
 export type DemoState = {
   ok: boolean; aiMode: "mock" | "live" | "recorded"; mocked: string[]; now: string; offsetMs: number; unitSeconds: number; inFlight: number;
+  /** Nothing leaves the app: the CRM is a copy kept here, alerts, sheet rows and follow-ups are only recorded. */
+  recordOnly: boolean;
+  hasBoard: boolean; needsHumanCheck: boolean;
+  /** Today's live model calls (null with the mock); free text turns off when none are left. */
+  budget: { left: number; limit: number; resetsInS: number } | null; freeText: boolean;
   contacts: Contact[]; filtered: Message[]; pending: Message[];
 };
 export type Preset = { id: string; label: string; channel: Channel; from: { name?: string; email?: string; phone?: string }; body: string };
