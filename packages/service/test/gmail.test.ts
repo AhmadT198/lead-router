@@ -29,7 +29,7 @@ describe("Gmail poll", () => {
     expect(parseFrom('"Ana Kovac" <ana.k@mailbox.example>')).toEqual({ name: "Ana Kovac", email: "ana.k@mailbox.example" });
     expect(parseFrom("tom@becker-bikes.example")).toEqual({ email: "tom@becker-bikes.example" });
     const b64 = (s: string) => Buffer.from(s).toString("base64url");
-    expect(bodyText({ mimeType: "multipart/alternative", parts: [{ mimeType: "text/plain", body: { data: b64("Yes, Thursday works.\n\nOn Mon, Dec 8, Pixel & Pine wrote:\n> Hi Ana") } }] })).toBe("Yes, Thursday works.");
+    expect(bodyText({ mimeType: "multipart/alternative", parts: [{ mimeType: "text/plain", body: { data: b64("Yes, Thursday works.\n\nOn Mon, Dec 8, Demo Studio wrote:\n> Hi Ana") } }] })).toBe("Yes, Thursday works.");
     expect(bodyText({ mimeType: "text/html", body: { data: b64("<p>Need a <b>site</b></p>") } })).toBe("Need a  site");
   });
 

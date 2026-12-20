@@ -2,7 +2,7 @@
 // k6, optionally kill a worker mid-run, then verify. Needs the web app on :3000 (ALLOW_SANDBOX_HEADER=1), the
 // mocks on :4010, and `pnpm infra:up`.
 //
-//   tsx load/run.ts --workers 4 --rate 100 --people 850 --resends 75 --cross 75 [--kill-after 5] [--label burst]
+//   tsx load/run.ts --workers 4 --rate 100 --people 847 --resends 61 --cross 92 [--kill-after 5] [--label burst]
 //
 // The kill is `docker kill` (SIGKILL) of one worker container, by id: no graceful shutdown, jobs mid-flight.
 import { execFileSync, spawn } from "node:child_process";
@@ -11,8 +11,8 @@ import { parseArgs } from "node:util";
 
 const { values: a } = parseArgs({
   options: {
-    workers: { type: "string", default: "1" }, rate: { type: "string", default: "100" }, people: { type: "string", default: "850" },
-    resends: { type: "string", default: "75" }, cross: { type: "string", default: "75" }, "kill-after": { type: "string" },
+    workers: { type: "string", default: "1" }, rate: { type: "string", default: "100" }, people: { type: "string", default: "847" },
+    resends: { type: "string", default: "61" }, cross: { type: "string", default: "92" }, "kill-after": { type: "string" },
     label: { type: "string" }, "llm-latency": { type: "string", default: "300,800" }, timeout: { type: "string", default: "900" },
   },
 });

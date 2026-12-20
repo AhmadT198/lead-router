@@ -187,6 +187,19 @@ test("two leads, Start over while the first is still running, then a clean secon
   expect(errors).toEqual([]);
 });
 
+test("Start over empties the composer's boxes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
+  await expect(page.locator("article")).toHaveCount(1, { timeout: 20_000 });
+  await page.getByRole("button", { name: "Edit this message" }).click(); // copies the sample into the boxes
+  await expect(page.getByRole("textbox", { name: "Message" })).not.toHaveValue("");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.getByText("No leads yet.")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /Write your own/ }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+});
+
 test("free text: locked until it can reach the live model, then a missing field is named and what was typed stays", async ({ page }) => {
   // A message of your own always goes to the live model, so it costs a real call: this test never sends one.
   await page.goto("/");

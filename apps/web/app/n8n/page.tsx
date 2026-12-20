@@ -36,9 +36,11 @@ const unit = Number(/was (\d+) s/.exec((recording as { about: string }).about)?.
 const COMPARE: [string, string, string][] = [
   ["The same message twice", "Remove Duplicates node, keyed on channel and message id", "Unique key in Postgres on channel and message id"],
   ["The same person again", "Searches HubSpot for likely matches, applies the same matching rules, then creates or updates", "Matches in Postgres by email, phone or a close name at the same company, under a lock"],
-  ["One new person on two channels at the same moment", "Two HubSpot contacts in 10 of 10 trials: both runs search before either creates", "One contact in 10 of 10 trials"],
+  ["One new person on two channels at the same moment", `Two HubSpot contacts in ${RACE.n8nDoubled} of ${RACE.trials} trials: both runs search before either creates`, `One contact in ${RACE.prodOne} of ${RACE.trials} trials`],
   ["HubSpot's 100 requests per 10 s", "Each run calls HubSpot on its own; nothing counts across runs", "One budget of 90 per 10 s in Redis, shared by every worker, and batched writes"],
   ["A crash halfway", "The run fails; the error workflow posts to Slack", "Finished steps are skipped on retry, and every write goes through an outbox, so nothing is sent twice"],
+  ["Changing how leads are scored or follow-ups are written", "Edit the rule lines inside the prompt of the LLM node, by hand; one set for everyone", "Two lists per business, the scoring rules and the writing rules, edited in the app (the demo's Rules tab)"],
+  ["Checking follow-ups before they go", "None: each follow-up goes out on its day as the AI wrote it", "Auto-send or Require approval: with approval, each draft waits on the lead's card for Approve, Edit or Reject"],
   ["Seeing what happened", "n8n's execution log", "Traces from webhook to HubSpot, Prometheus metrics and a Grafana dashboard"],
 ];
 
@@ -47,9 +49,10 @@ export default function N8n() {
     <>
       <PageHead title="The same lead intake, built in n8n">
         <p>
-          One n8n workflow of {nodes.length} nodes does the job of the production edition: three webhooks, the same prompt and schema, the
-          same scoring rules, HubSpot, Slack, a Google Sheet and the day 0, 2 and 5 follow-ups. The same 20-lead test suite runs against
-          both editions on every push, and both must give the same fields, tiers and contacts.
+          One n8n workflow of {nodes.length} nodes does the core job of the production edition: three webhooks, the same prompt and
+          schema, the same default scoring rules, HubSpot, Slack, a Google Sheet, and the day 0, 2 and 5 follow-ups the AI drafts. The
+          same 20-lead test suite runs against both editions on every push, and both must give the same fields, tiers and contacts. What
+          it lacks: rules you can edit per business, and approving follow-ups before they go (see the table below).
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <a className="btn btn-primary" href="/api/n8n/workflow" download>
@@ -60,28 +63,6 @@ export default function N8n() {
       </PageHead>
 
       <div className="wrap pb-16 pt-12">
-        <SectionHead id="race">Where they part: one person, two channels, the same moment</SectionHead>
-        <p className="mt-3 max-w-[68ch] text-muted">
-          A new person sends a WhatsApp message and fills in the web form with the same phone number at the same moment. Each edition
-          ran it {RACE.trials} times against the mock HubSpot.
-        </p>
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          <div className="card p-5">
-            <p className="text-sm font-semibold text-muted">n8n edition</p>
-            <p className="display mt-2 text-[2.25rem] leading-none text-hot">2 contacts</p>
-            <p className="mt-2 text-sm">in <span className="num">{RACE.n8nDoubled}</span> of <span className="num">{RACE.trials}</span> trials. Both executions search HubSpot before either has created the contact, so both create one.</p>
-          </div>
-          <div className="card p-5">
-            <p className="text-sm font-semibold text-muted">Production edition</p>
-            <p className="display mt-2 text-[2.25rem] leading-none text-good">1 contact</p>
-            <p className="mt-2 text-sm">in <span className="num">{RACE.prodOne}</span> of <span className="num">{RACE.trials}</span> trials. A lock on the phone and email, and unique keys in Postgres, let only one of them create it.</p>
-          </div>
-        </div>
-        <p className="mt-3 text-sm text-muted">
-          Sent a few seconds apart, n8n merges them correctly. The full write-up is in{" "}
-          <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router/blob/main/n8n/WHEN-TO-MOVE-OFF-N8N.md">WHEN-TO-MOVE-OFF-N8N.md</a>.
-        </p>
-
         <SectionHead>The workflow in n8n</SectionHead>
         <div className="mt-4 overflow-x-auto rounded-panel border border-line bg-surface" tabIndex={0} role="region" aria-label="Workflow canvas, scrolls sideways">
           <picture>
@@ -153,7 +134,7 @@ export default function N8n() {
           </div>
         </details>
 
-        <SectionHead>Where the two editions differ</SectionHead>
+        <SectionHead id="differ">Where the two editions differ</SectionHead>
         <div className="mt-4 overflow-x-auto rounded-panel border border-line" tabIndex={0} role="region" aria-label="Comparison table, scrolls sideways on small screens">
           <table className="w-full min-w-[680px] border-collapse bg-surface text-sm">
             <caption className="sr-only">How each edition handles the hard cases</caption>

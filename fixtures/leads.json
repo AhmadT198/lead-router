@@ -8,7 +8,7 @@
       "extraction": { "name": "Sara Khan", "company": null, "email": null, "phone": "+15550100101",
         "need": "A website chatbot for a dental clinic.", "budget": { "amount": 2000, "currency": "USD" }, "timeline": "ASAP",
         "urgency": "high", "language": "en", "score": 86, "reason": "Clear chatbot project with a $2,000 budget and an immediate timeline.",
-        "suggestedReply": "Hi Sara, thanks for reaching out! A chatbot for your dental clinic is right up our street. Could we have a quick call today to go over what it should handle? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Sara, thanks for reaching out! A chatbot for your dental clinic is right up our street. Could we have a quick call today to go over what it should handle? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100101", "merged": false, "tier": "hot" }
     },
@@ -25,7 +25,7 @@
       "extraction": { "name": "Sarah Khan", "company": "Bright Smile Dental", "email": "sarah@brightsmile-dental.example", "phone": "+1 (555) 010-0101",
         "need": "A chatbot that books appointments and answers insurance questions for a 3-clinic dental practice.", "budget": null, "timeline": null,
         "urgency": "medium", "language": "en", "score": 82, "reason": "Named multi-clinic practice with a well-defined chatbot scope, following up quickly.",
-        "suggestedReply": "Hi Sarah, great to hear more about Bright Smile Dental! Booking and insurance questions are exactly what a chatbot does well. When would suit you for a short call? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Sarah, great to hear more about Bright Smile Dental! Booking and insurance questions are exactly what a chatbot does well. When would suit you for a short call? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100101", "merged": true, "mergedBy": "phone", "tier": "hot" }
     },
@@ -36,7 +36,7 @@
       "extraction": { "name": "Marco Rossi", "company": "Rossi Realty", "email": "marco@rossi-realty.example", "phone": null,
         "need": "A lead-capture website for a real estate agency.", "budget": { "amount": 5000, "currency": "EUR" }, "timeline": "Q1",
         "urgency": "medium", "language": "en", "score": 72, "reason": "Good fit and budget, but the timeline is a few months out.",
-        "suggestedReply": "Hi Marco, thanks for getting in touch! A lead-capture site for Rossi Realty sounds like a great project. Could you share a couple of sites you like? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Marco, thanks for getting in touch! A lead-capture site for Rossi Realty sounds like a great project. Could you share a couple of sites you like? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "marco@rossi-realty.example", "merged": false, "tier": "warm" }
     },
@@ -47,7 +47,7 @@
       "extraction": { "name": "Priya Nair", "company": "Lumen Yoga", "email": "priya@lumen-yoga.example", "phone": null,
         "need": "Online booking with reminder emails for a small yoga studio.", "budget": null, "timeline": null,
         "urgency": "low", "language": "en", "score": 48, "reason": "Clear need we build, but no budget or timeline yet.",
-        "suggestedReply": "Hi Priya, thanks for reaching out! Online booking with reminders is something we set up often. Would a short call this week help us scope it? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Priya, thanks for reaching out! Online booking with reminders is something we set up often. Would a short call this week help us scope it? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "priya@lumen-yoga.example", "merged": false, "tier": "warm" }
     },
@@ -58,7 +58,7 @@
       "extraction": { "name": "Jamal", "company": null, "email": null, "phone": "+15550100202",
         "need": "Fix a broken Shopify checkout.", "budget": null, "timeline": "today",
         "urgency": "high", "language": "en", "score": 78, "reason": "Urgent, revenue-impacting fix we can do right away, though no budget was given.",
-        "suggestedReply": "Hi Jamal, sorry to hear checkout is down! We can take a look today. Could you send your store URL? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Jamal, sorry to hear checkout is down! We can take a look today. Could you send your store URL? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100202", "merged": false, "tier": "hot" }
     },
@@ -95,7 +95,7 @@
       "extraction": { "name": "Layla Haddad", "company": "Zaitoun Restaurant", "email": null, "phone": "+15550100303",
         "need": "A table-booking app for a restaurant in Dubai.", "budget": { "amount": 3000, "currency": "USD" }, "timeline": "within a month",
         "urgency": "medium", "language": "ar", "score": 74, "reason": "Defined booking project with a budget and a one-month timeline.",
-        "suggestedReply": "مرحبا ليلى، شكرا لتواصلك مع Pixel & Pine Studio! يسعدنا مساعدتكم في تطبيق الحجز لمطعم زيتون. هل يناسبك اتصال قصير هذا الأسبوع؟",
+        "suggestedReply": "مرحبا ليلى، شكرا لتواصلك مع Demo Studio! يسعدنا مساعدتكم في تطبيق الحجز لمطعم زيتون. هل يناسبك اتصال قصير هذا الأسبوع؟",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100303", "merged": false, "tier": "warm" }
     },
@@ -106,7 +106,7 @@
       "extraction": { "name": "Diego Fernández", "company": "Café Luna", "email": "diego@cafe-luna.example", "phone": null,
         "need": "A WhatsApp chatbot that takes orders for a café.", "budget": { "amount": 1500, "currency": "USD" }, "timeline": "next month",
         "urgency": "medium", "language": "es", "score": 76, "reason": "Clear chatbot project at our minimum budget with a near-term timeline.",
-        "suggestedReply": "¡Hola Diego, gracias por escribirnos! Un chatbot de pedidos para Café Luna es justo lo que hacemos. ¿Te viene bien una llamada corta esta semana? – Pixel & Pine Studio",
+        "suggestedReply": "¡Hola Diego, gracias por escribirnos! Un chatbot de pedidos para Café Luna es justo lo que hacemos. ¿Te viene bien una llamada corta esta semana? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "diego@cafe-luna.example", "merged": false, "tier": "hot" }
     },
@@ -123,7 +123,7 @@
       "extraction": { "name": "Marco Rossi", "company": null, "email": "marco@rossi-realty.example", "phone": null,
         "need": "Add a WhatsApp chat widget to the planned real estate website.", "budget": { "amount": 6500, "currency": "EUR" }, "timeline": null,
         "urgency": "medium", "language": "en", "score": 78, "reason": "Returning lead expanding scope and raising the budget.",
-        "suggestedReply": "Hi Marco, a WhatsApp widget is a great addition. We'll fold it into the proposal. – Pixel & Pine Studio",
+        "suggestedReply": "Hi Marco, a WhatsApp widget is a great addition. We'll fold it into the proposal. – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "marco@rossi-realty.example", "merged": true, "mergedBy": "email", "tier": "hot" }
     },
@@ -134,7 +134,7 @@
       "extraction": { "name": "Jamal", "company": null, "email": null, "phone": "+15550100202",
         "need": "Follow-up on fixing the broken Shopify checkout.", "budget": null, "timeline": null,
         "urgency": "high", "language": "en", "score": 80, "reason": "Repeat urgent follow-up on a revenue-impacting issue.",
-        "suggestedReply": "Hi Jamal, we're on it. Could you send your store URL so we can start right away? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Jamal, we're on it. Could you send your store URL so we can start right away? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100202", "merged": true, "mergedBy": "phone", "tier": "hot" }
     },
@@ -145,7 +145,7 @@
       "extraction": { "name": "Sarah Khan", "company": "Bright Smile Dental", "email": "s.khan@brightsmile-dental.example", "phone": null,
         "need": "Check whether the chatbot can answer patients in Arabic.", "budget": null, "timeline": null,
         "urgency": "low", "language": "en", "score": 60, "reason": "Existing prospect asking a scoping question.",
-        "suggestedReply": "Hi Sarah, yes, the chatbot can answer in Arabic and English. – Pixel & Pine Studio",
+        "suggestedReply": "Hi Sarah, yes, the chatbot can answer in Arabic and English. – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "+15550100101", "merged": true, "mergedBy": "fuzzy", "tier": "warm" }
     },
@@ -156,7 +156,7 @@
       "extraction": { "name": "Tom Becker", "company": "Becker Bikes", "email": "tom@becker-bikes.example", "phone": "+49 30 1234567",
         "need": "A website refresh for a bike shop.", "budget": { "amount": 8000, "currency": "EUR" }, "timeline": "flexible",
         "urgency": "low", "language": "en", "score": 65, "reason": "Good budget and fit, but no time pressure.",
-        "suggestedReply": "Hi Tom, thanks for thinking of us for Becker Bikes! Could you share your current site and what you'd like to change? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Tom, thanks for thinking of us for Becker Bikes! Could you share your current site and what you'd like to change? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "tom@becker-bikes.example", "merged": false, "tier": "warm" }
     },
@@ -167,7 +167,7 @@
       "extraction": { "name": "Priya Nair", "company": "Lumen Yoga", "email": null, "phone": "+15550100404",
         "need": "Follow-up on online booking for a yoga studio; prefers WhatsApp.", "budget": null, "timeline": null,
         "urgency": "low", "language": "en", "score": 50, "reason": "Engaged prospect, still no budget or timeline.",
-        "suggestedReply": "Hi Priya, WhatsApp works for us too! When suits you for a quick chat? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Priya, WhatsApp works for us too! When suits you for a quick chat? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "priya@lumen-yoga.example", "merged": true, "mergedBy": "fuzzy", "tier": "warm" }
     },
@@ -178,7 +178,7 @@
       "extraction": { "name": "Ana", "company": null, "email": "ana.k@mailbox.example", "phone": null,
         "need": "A price for a website.", "budget": null, "timeline": null,
         "urgency": "low", "language": "en", "score": 25, "reason": "Vague request with no business, budget or timeline.",
-        "suggestedReply": "Hi Ana, thanks for asking! Prices depend on what the site needs. Could you tell us a bit about your business? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Ana, thanks for asking! Prices depend on what the site needs. Could you tell us a bit about your business? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "ana.k@mailbox.example", "merged": false, "tier": "cold" }
     },
@@ -189,7 +189,7 @@
       "extraction": { "name": "Kenji Watanabe", "company": "Watanabe Law", "email": "kenji@watanabe-law.example", "phone": null,
         "need": "Client-intake automation connected to a CRM for a law firm.", "budget": { "amount": 12000, "currency": "USD" }, "timeline": "start in 2 weeks",
         "urgency": "high", "language": "en", "score": 92, "reason": "Large, well-defined automation project with budget and a near start date.",
-        "suggestedReply": "Hi Kenji, thanks for reaching out! Client-intake automation is one of our specialties. Are you free for a call tomorrow? – Pixel & Pine Studio",
+        "suggestedReply": "Hi Kenji, thanks for reaching out! Client-intake automation is one of our specialties. Are you free for a call tomorrow? – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "kenji@watanabe-law.example", "merged": false, "tier": "hot" }
     },
@@ -200,7 +200,7 @@
       "extraction": { "name": "Tom Becker", "company": null, "email": "tom@becker-bikes.example", "phone": null,
         "need": "A rough quote and example sites for the bike-shop website refresh.", "budget": null, "timeline": null,
         "urgency": "low", "language": "en", "score": 55, "reason": "Engaged prospect asking for a quote.",
-        "suggestedReply": "Hi Tom, happy to! We'll send a rough quote and examples shortly. – Pixel & Pine Studio",
+        "suggestedReply": "Hi Tom, happy to! We'll send a rough quote and examples shortly. – Demo Studio",
         "isSpam": false },
       "expect": { "duplicate": false, "contact": "tom@becker-bikes.example", "merged": true, "mergedBy": "email", "tier": "warm" }
     }

@@ -220,4 +220,27 @@ describe("crash recovery", () => {
     expect(await sendOnce(key, o, async () => { sends++; return "id-2"; }, async () => null)).toBe("already-sent");
     expect(sends).toBe(1);
   });
+
+  it("a fresh claim held by a worker that died: the retry waits until it is stale, checks, then sends once", async () => {
+    // The worker-kill load run: a worker died holding a sheet claim, and the job's quick retries all hit "busy" and
+    // dead-lettered the lead. Now the retry waits the claim out instead of failing.
+    const key = `test:${sandbox}:dead-holder`;
+    await db().outbox.create({ data: { idempotencyKey: key, kind: "sheet", tenantId, sandboxId: sandbox, payload: {}, state: "sending", sendingSince: new Date() } });
+    let sends = 0, checks = 0;
+    const o = { kind: "sheet" as const, tenantId, sandboxId: sandbox, payload: {}, staleMs: 600 };
+    const t0 = Date.now();
+    expect(await sendOnce(key, o, async () => { sends++; return "row-1"; }, async () => { checks++; return null; })).toBe("sent");
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(500); // it waited for the claim to turn stale
+    expect([sends, checks]).toEqual([1, 1]);
+  });
+
+  it("a claim held by a live sender that finishes meanwhile: the waiting retry sends nothing", async () => {
+    const key = `test:${sandbox}:live-holder`;
+    await db().outbox.create({ data: { idempotencyKey: key, kind: "sheet", tenantId, sandboxId: sandbox, payload: {}, state: "sending", sendingSince: new Date() } });
+    setTimeout(() => { db().outbox.update({ where: { idempotencyKey: key }, data: { state: "sent", providerId: "row-live" } }).then(() => undefined, () => undefined); }, 200); // a Prisma query only runs once something takes its result
+    let sends = 0;
+    const o = { kind: "sheet" as const, tenantId, sandboxId: sandbox, payload: {}, staleMs: 600 };
+    expect(await sendOnce(key, o, async () => { sends++; return "row-2"; }, async () => null)).toBe("already-sent");
+    expect(sends).toBe(0);
+  });
 });

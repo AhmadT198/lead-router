@@ -1,7 +1,7 @@
 // Writes a load run's requests, ready to post as they are (WhatsApp ones already signed), plus what the run must
 // end with. k6 only replays the file, so the numbers verify.ts checks are known before the run starts.
 //
-//   tsx load/gen.ts --run <id> --people 850 --resends 75 --cross 75
+//   tsx load/gen.ts --run <id> --people 847 --resends 61 --cross 92
 //
 // - people:  distinct fake people, one first message each, spread over the three channels
 // - resends: an exact copy of an earlier request (same message id): must be stored once, processed once
@@ -13,8 +13,8 @@ import { signWhatsapp, toWire, type Channel } from "@lr/core";
 
 const { values: a } = parseArgs({
   options: {
-    run: { type: "string" }, people: { type: "string", default: "850" }, resends: { type: "string", default: "75" },
-    cross: { type: "string", default: "75" }, out: { type: "string", default: "load/out" }, seed: { type: "string", default: "7" },
+    run: { type: "string" }, people: { type: "string", default: "847" }, resends: { type: "string", default: "61" },
+    cross: { type: "string", default: "92" }, out: { type: "string", default: "load/out" }, seed: { type: "string", default: "7" },
   },
 });
 const run = a.run ?? `l${Date.now().toString(36)}`;

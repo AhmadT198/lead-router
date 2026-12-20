@@ -53,7 +53,10 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
       ? "Ignored: this message id was already received. Nothing new was queued."
       : again ? "Queued." : "Received and queued. Watch the route.";
     setLast({ body, note });
-    if (!again) submission.current = crypto.randomUUID(); // the next message is a new one
+    if (!again) {
+      submission.current = crypto.randomUUID(); // the next message is a new one
+      if (!body.presetId) setFields(EMPTY); // sent: the boxes clear for the next one (a refused send keeps what was typed)
+    }
   }
 
   const submit = (e: React.FormEvent) => {

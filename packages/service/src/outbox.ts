@@ -48,7 +48,18 @@ export async function sendOnce(
   /** For a stale claim: did the earlier attempt go out? Return its id, or null if not. Undefined: can't tell. */
   reconcile?: () => Promise<string | null>,
 ): Promise<"sent" | "already-sent" | "reconciled" | "busy" | "skipped-unknown"> {
-  const c = await claim(key, o);
+  let c = await claim(key, o);
+  if (c === "busy") {
+    // Someone holds the claim: either sending right now, or a worker that died mid-send, whose claim only turns stale
+    // after staleMs. The job's quick retries (2 s, then 4 s) are all used up before that, so a crashed worker's row
+    // sent its lead to the dead letters (seen in the worker-kill load run). Wait until the claim would be stale, then
+    // look once more: by then a live sender has finished ("sent"), or a dead one's claim is "stale" and gets checked.
+    const row = await db().outbox.findUnique({ where: { idempotencyKey: key }, select: { sendingSince: true } });
+    const staleMs = o.staleMs ?? 30_000;
+    const waitMs = row?.sendingSince ? Math.min(staleMs, row.sendingSince.getTime() + staleMs - Date.now()) + 250 : 0;
+    if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+    c = await claim(key, o);
+  }
   if (c === "sent") return "already-sent";
   if (c === "busy") throw new Error(`${key} is being sent by another worker`); // the job retries shortly
   if (c === "failed") return "skipped-unknown";

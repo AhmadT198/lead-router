@@ -14,7 +14,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-twice", q: "What if the same person writes twice?",
     a: "Messages are matched to people by email, by phone in any format, or by a close name at the same company. A second message joins the first contact instead of making a new one.",
-    proof: `Same person on WhatsApp and the form at the same moment: 1 contact in ${RACE.trials} of ${RACE.trials} trials (the n8n version made 2).`, href: "/n8n#race",
+    proof: `Same person on WhatsApp and the form at the same moment: 1 contact in ${RACE.trials} of ${RACE.trials} trials (the n8n version made 2).`, href: "/n8n#differ",
   },
   {
     id: "faq-limit", q: "What if a busy hour hits HubSpot's rate limit?",

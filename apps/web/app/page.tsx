@@ -36,7 +36,7 @@ function Proof({ className }: { className: string }) {
   return (
     <section aria-labelledby="proof-h" className={className}>
       <h2 id="proof-h" className="display text-[1.375rem]">Your leads, all in one place</h2>
-      <p className="mt-1 text-sm text-muted">Three channels, one board, one contact per person. Here is how it held up under load.</p>
+      <p className="mt-1 text-sm text-muted">Three channels, one board, one contact per person, and you choose what gets sent.</p>
       <ul className="mt-4 grid grid-cols-2 border-t border-line lg:grid-cols-5">
         {PROOF.map((p) => (
           <li key={p.big} className="border-b border-line odd:pr-3 even:pl-3 max-lg:last:col-span-2 max-lg:last:pl-0 lg:border-b-0 lg:border-r lg:px-4 lg:first:pl-0 lg:last:border-r-0">

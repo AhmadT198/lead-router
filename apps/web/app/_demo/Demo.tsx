@@ -35,6 +35,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const [leftTab, setLeftTab] = useState<"send" | "rules">("send");
   const [notice, setNotice] = useState("");
   const [shown, setShown] = useState<Record<string, number>>({});
+  const [composerKey, setComposerKey] = useState(0); // Start over remounts the composer, so its boxes start empty
   const first = useRef(true);
   const active = useRef(0); // keep polling fast for a moment after an action, before the worker has picked it up
   const wake = useRef<() => void>(() => undefined); // poll now, instead of after the idle wait already under way
@@ -189,7 +190,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
   }
   const reset = () => act(
     () => post("/api/demo/reset", {}),
-    () => { setShown({}); return "Board cleared. Send a sample to start again."; },
+    () => { setShown({}); setComposerKey((k) => k + 1); return "Board cleared. Send a sample to start again."; },
   );
 
   const s = state;
@@ -261,7 +262,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
                 <button type="button" className="font-semibold text-accent underline" onClick={() => setLeftTab("rules")}>See the rules</button>
               </p>
             )}
-            <Composer presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend}
+            <Composer key={composerKey} presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend}
               freeTextOff={!s ? "" : s.freeTextCode === "turnstile" ? (hasToken ? "" : s.freeTextWhy) /* the check's own problem, if any, shows under the widget */ : s.freeText ? "" : s.freeTextWhy} />
             </div>
             <div role="tabpanel" id="left-panel-rules" aria-labelledby="left-tab-rules" hidden={leftTab !== "rules"}>

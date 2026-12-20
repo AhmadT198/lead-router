@@ -11,7 +11,7 @@ message and submits the web form with the same phone number, at the same moment.
 in the form and then messages "just sent you a form" right away, or when an ad points to both. Each trial uses a
 new person, and the script counts that phone number's HubSpot contacts once both messages are processed.
 
-**Result, 11 December 2026, n8n 2.16.1, 10 trials each, against the mock HubSpot:**
+**Result, 20 December 2026 (same as on 11 December), n8n 2.16.1, 10 trials each, against the mock HubSpot:**
 
 | Edition | One contact | Two contacts |
 |---|---|---|

@@ -52,8 +52,8 @@ load run.
 | Check | Result |
 |---|---|
 | The same 20 leads on both editions (re-sends, cross-channel merges, a fuzzy name match, spam, Arabic, Spanish, missing fields) | Both match `fixtures/` exactly: 17 leads, 3 duplicates ignored, 9 contacts, 0 duplicate creates. Runs in CI on every push (`parity.yml`). |
-| 1,000 inquiries in 10 s, one worker killed with SIGKILL halfway | 0 lost, 0 duplicated, 0 dead letters. HubSpot (mock) never over 100 requests per 10 s. [load/results.md](load/results.md) |
-| Throughput | One worker ≈ 16 leads/s; four keep up with 50/s with lead times under 1 s. Webhooks answer in 8–26 ms (p95) whatever the backlog. |
+| 1,000 inquiries in 10 s, one worker killed with SIGKILL halfway | 0 lost, 0 duplicated, 0 dead letters, after fixing a bug this run found (a dead worker's claim; see [load/results.md](load/results.md)). HubSpot (mock) never over 100 requests per 10 s. |
+| Throughput | One worker ≈ 16 leads/s; four keep up with 50/s with lead times under 1 s. Webhooks answer in 8–27 ms (p95) whatever the backlog. Measured 2026-12-20. |
 | A reply stops the follow-ups | Unit tests on both queue backends, and the browser test of the demo. |
 | Helm chart on kind in CI | Installs and passes `helm test` (`kind.yml`). |
 | The demo UI | Playwright runs the whole demo script, plus axe and a no-sideways-scroll check at 1440, 768, 390 and 320 px in light and dark. |

@@ -22,7 +22,9 @@ const target = args.target as "n8n" | "prod";
 const MOCKS = args.mocks!;
 const BASE = args.url ?? (target === "n8n" ? "http://localhost:5678/webhook/lr" : "http://localhost:3000/api/intake");
 const SECRET = process.env.WHATSAPP_APP_SECRET ?? "local-only-whatsapp-secret-change-me";
-const SHEET = `${process.env.SHEET_ID || "lead-router-mock"}!Leads`;
+// The sheet the target writes to: the local n8n has its own setting (LR_N8N_SHEET_ID in compose), so a real SHEET_ID
+// in .env must not send the n8n run to watch a sheet n8n never writes.
+const SHEET = `${(target === "n8n" ? process.env.LR_N8N_SHEET_ID : process.env.SHEET_ID) || "lead-router-mock"}!Leads`;
 const runId = `r${Date.now().toString(36)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

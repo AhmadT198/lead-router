@@ -28,7 +28,7 @@ export function Steps({ state, canReset, approval, approveName, onApprove, reply
   const current = items.findIndex((it) => !it.done); // -1: all done
   return (
     <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-3 border-y border-line py-3 sm:mt-5">
-      <ol className="flex min-w-0 flex-1 gap-x-4 gap-y-3 sm:flex-wrap sm:gap-x-6" aria-label="Demo steps">
+      <ol className="flex min-w-0 flex-1 gap-x-4 gap-y-3 max-sm:basis-full sm:flex-wrap sm:gap-x-6" aria-label="Demo steps">
         {items.map((it, i) => {
           const state = it.done ? "done" : i === current ? "current" : "todo";
           return (

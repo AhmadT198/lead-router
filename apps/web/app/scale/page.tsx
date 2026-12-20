@@ -9,7 +9,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 export default function Scale() {
   return (
     <>
-      <PageHead title="1,000 leads in 10 seconds, a worker killed halfway, nothing lost">
+      <PageHead title="1,000 inquiries arriving within 10 seconds, a worker killed halfway, nothing lost">
         <p>
           Five runs with k6 against the production edition on one development machine, on {MEASURED_ON}. Every run passed every
           check: 0 lost, 0 duplicated, 0 HubSpot 429s, 0 dead letters, and one day-0 follow-up per contact, never two.
@@ -17,7 +17,7 @@ export default function Scale() {
       </PageHead>
 
       <div className="wrap pb-16 pt-12">
-        <SectionHead>Where a burst&apos;s 1,000 requests ended up</SectionHead>
+        <SectionHead>1,000 inquiries in 10 seconds, every one accounted for</SectionHead>
         <Ledger />
 
         <SectionHead id="hubspot">HubSpot never went over its limit</SectionHead>
@@ -29,9 +29,10 @@ export default function Scale() {
 
         <SectionHead id="kill">A worker killed mid-burst changed nothing but the time</SectionHead>
         <p className="mt-3 max-w-[68ch] text-muted">
-          {KILL.killAtS} seconds into a burst, one of the four workers got SIGKILL with {KILL.inFlight} leads waiting on the model. Their
-          job locks expired after {KILL.lockS} s, the other workers took them over and skipped any step already finished. The run
-          ended with the same {fmt(BURST.messages)} messages and {fmt(BURST.contacts)} contacts as the run without a kill.
+          {KILL.killAtS} seconds into a burst, one of the four workers got SIGKILL with up to {KILL.inFlight} jobs in hand. Their job
+          locks expired after {KILL.lockS} s, the other workers took them over and skipped any step already finished; a send the dead
+          worker had claimed was waited out and checked, never sent twice. The run ended with the same {fmt(BURST.messages)} messages
+          and {fmt(BURST.contacts)} contacts as the run without a kill.
         </p>
         <KillTimeline />
 
@@ -70,15 +71,15 @@ export default function Scale() {
 
         <SectionHead>What the numbers say</SectionHead>
         <ul className="mt-4 max-w-[72ch] list-disc space-y-3 pl-5 leading-relaxed">
-          <li>Workers scale until they keep up with traffic. One finishes about 16 leads a second, two about 29, and four keep pace with 50 a second with lead times under one second.</li>
-          <li>Intake stays fast whatever the workers do. The webhook only stores the message and queues a job, so its p95 stayed between 8 and 26 ms while thousands of jobs waited.</li>
+          <li>Workers scale until they keep up with traffic. One finishes about 16 leads a second, two about 28, and four keep pace with 50 a second with lead times under one second.</li>
+          <li>Intake stays fast whatever the workers do. The webhook only stores the message and queues a job, so its p95 stayed between 8 and 27 ms while thousands of jobs waited.</li>
           <li>HubSpot is the next limit. At 50 leads a second the sync reached its budget; leads kept finishing, and the CRM batches grew (up to 100 contacts in 3 requests) instead of crossing the limit.</li>
         </ul>
 
-        <SectionHead>The dashboard during the run</SectionHead>
+        <SectionHead>The dashboard during an earlier run</SectionHead>
         <figure className="mt-4">
           <img src="/img/grafana-load.png" width={1719} height={738} loading="lazy" alt="Grafana dashboard during the load tests: 11 thousand leads processed, 304 duplicates caught, HubSpot peak 90 per 10 seconds, 0 HubSpot 429s, 0 dead letters, 4 peak workers, and charts of leads per second by tier and messages received per second." className="h-auto w-full rounded-panel border border-line" />
-          <figcaption className="mt-2 text-sm text-muted">Grafana, local time (UTC+2). Its stat panels are Prometheus estimates; the counts above come from the database.</figcaption>
+          <figcaption className="mt-2 text-sm text-muted">Grafana during the same five runs on 10 Dec 2026 (metrics were off for the latest set), local time (UTC+2). Its stat panels are Prometheus estimates; the counts above come from the database.</figcaption>
         </figure>
 
         <SectionHead>How it was run</SectionHead>
@@ -96,10 +97,10 @@ export default function Scale() {
 /** The burst as a route: requests in, messages kept, contacts made, nothing left over. */
 function Ledger() {
   const stations = [
-    { n: fmt(BURST.requests), label: "requests sent", note: "in 10 seconds" },
-    { n: fmt(BURST.messages), label: "messages stored", note: `${BURST.resends} exact re-sends ignored` },
-    { n: fmt(BURST.contacts), label: "contacts", note: `${BURST.secondChannel} people merged across channels` },
-    { n: "0", label: "lost or doubled", note: "0 dead letters, 0 duplicate creates in HubSpot" },
+    { n: fmt(BURST.requests), label: "inquiries came in", note: "all within 10 seconds, on WhatsApp, the form and email" },
+    { n: fmt(BURST.messages), label: "kept as messages", note: `the test re-sent ${BURST.resends} messages on purpose; each repeat was dropped` },
+    { n: fmt(BURST.contacts), label: "people on the board", note: `the test had ${BURST.secondChannel} people write again on a second channel; each was merged into one contact` },
+    { n: "0", label: "lost or duplicated", note: "every lead reached HubSpot once, nothing stuck in the error queue" },
   ];
   return (
     <ol className="mt-6 grid gap-y-6 sm:grid-cols-2 lg:grid-cols-4" aria-label="A burst, step by step">
@@ -154,7 +155,8 @@ function HubspotChart() {
 
 /** Two bursts on one time axis: without a kill, and with a worker killed at 5 s. */
 function KillTimeline() {
-  const span = 34; // room after the last bar for its label
+  // Room after the longest bar for its "29.7 s" label, even on a 320 px screen (a fixed 34 overflowed once it grew).
+  const span = Math.ceil(Math.max(KILL.doneS, KILL.baselineDoneS)) + 8;
   const pct = (s: number) => `${(s / span) * 100}%`;
   const rows = [
     { label: "No kill", done: KILL.baselineDoneS, kill: false },
