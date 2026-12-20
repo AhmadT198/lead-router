@@ -12,16 +12,18 @@
 //     refused once the day's model budget is spent. Locally, in CI and on kind none of this applies.
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { parseEmail, parseForm, type InboundMessage } from "@lr/core";
-import { db } from "@lr/db";
+import { DEFAULT_SCORING_RULE_LIST, DEFAULT_WRITING_RULES, parseEmail, parseForm, RULE_MAX_CHARS, RULES_MAX, sameRules, type InboundMessage } from "@lr/core";
+import { db, Prisma } from "@lr/db";
 import { byId, PRESETS, REPLY_TEXT } from "./demo-presets";
 export { REPLY_TEXT };
 import { offsetMs } from "./clock";
 import { config, isPublicDeploy } from "./config";
 import { simulateWhatsapp, skipAhead } from "./demo";
 import { getDeps } from "./deps";
+import { approveAllWaiting, decideFollowup } from "./followups";
+import { boardRules, RuleList, type BoardRules } from "./rules";
 import { recordingFor } from "./recorded";
-import { budgetLeft, clientIp, hit, humanCheck, LimitedError, LimitsDownError, networkKey } from "./limits";
+import { budgetLeft, clientIp, hit, humanCheck, humanCheckOn, LimitedError, LimitsDownError, networkKey } from "./limits";
 import { intake, type IntakeResult } from "./intake";
 import { queue } from "./queue";
 import { defaultTenant } from "./tenant";
@@ -67,17 +69,20 @@ async function withSandbox(req: Request, fn: (sandboxId: string, body: Body, net
   try {
     let existing = cookieSandbox(req);
     // On a public deploy a cookie counts only if its sandbox was made here (after the bot check), not just well formed.
-    if (existing && publicDeploy() && !(await db().sandbox.findUnique({ where: { id: existing }, select: { id: true } }))) existing = null;
+    if (existing && humanCheckOn() && !(await db().sandbox.findUnique({ where: { id: existing }, select: { id: true } }))) existing = null;
     if (req.method === "POST" && publicDeploy()) await hit(getDeps().redis, "network", net);
+    // An existing board needs no check for samples, skipping or replying: only a message of your own does, and
+    // demoSendPost asks for it there. (Verifying on every POST made a sample wait on Cloudflare, up to 5 s.)
     if (existing) return await fn(existing, body, net);
     if (!o.create) return json(200, await emptyState());
     const id = newSandboxId();
-    if (publicDeploy()) {
+    if (humanCheckOn()) {
       const human = await humanCheck(body?.turnstile, ip);
       if (human === "failed") return json(403, { ok: false, error: "The bot check didn't pass. Please try it again.", code: "turnstile" });
       if (human === "unavailable") return json(503, { ok: false, error: "The bot check couldn't be reached. Please try again in a moment.", code: "turnstile" });
-      await hit(getDeps().redis, "new-visitor", net);
+      if (publicDeploy()) await hit(getDeps().redis, "new-visitor", net);
       await touchSandbox(id); // the row is what marks this id as checked
+      await markHuman(id);
     }
     return setCookie(await fn(id, body, net), req, id);
   } catch (e) {
@@ -87,10 +92,43 @@ async function withSandbox(req: Request, fn: (sandboxId: string, body: Body, net
   }
 }
 
+// A board whose visitor passed the bot check. Kept a week; after that the check comes back before free text.
+const humanKey = (sandboxId: string) => `${config().REDIS_PREFIX}:human:${sandboxId}`;
+async function markHuman(sandboxId: string) { await getDeps().redis.setNx(humanKey(sandboxId), "1", 7 * 86_400_000); }
+async function humanPassed(sandboxId: string) { return !humanCheckOn() || (await getDeps().redis.get(humanKey(sandboxId))) === "1"; }
+
+/** Whether this deploy has a live model to call: a chain with at least one provider whose key is set. */
+function modelReady() {
+  const c = config();
+  const keys: Record<string, string> = { google: c.GOOGLE_API_KEY, nvidia: c.NVIDIA_API_KEY, openrouter: c.OPENROUTER_API_KEY };
+  return c.LLM_CHAIN.split(",").map((s) => s.trim()).some((s) => !!keys[s.split(":")[0] ?? ""]);
+}
+
+/**
+ * Why a visitor can't send a message of their own right now, or null when they can. A message of your own always
+ * goes to the live model, so it needs one (not the local stand-in), budget left today, and a passed bot check.
+ */
+async function freeTextBlock(sandboxId: string | null): Promise<{ code: "mock" | "no-model" | "budget" | "turnstile"; error: string } | null> {
+  const c = config();
+  if (c.AI_MODE === "mock") return { code: "mock", error: "Live AI is off in this setup (it runs the rule-based stand-in), so messages of your own are off. The sample messages still work." };
+  if (!modelReady()) return { code: "no-model", error: "No AI model is set up here (no model key), so messages of your own are off. The sample messages still work." };
+  const b = await budget();
+  if (b && b.left <= 0) return { code: "budget", error: new LimitedError("budget", b.resetsInS).message };
+  if (humanCheckOn() && !(sandboxId && (await humanPassed(sandboxId)))) return { code: "turnstile", error: "Pass the bot check below to write a message of your own." };
+  return null;
+}
+
 async function touchSandbox(sandboxId: string) {
   const t = await defaultTenant();
   await db().sandbox.upsert({ where: { id: sandboxId }, create: { id: sandboxId, tenantId: t.id }, update: { lastSeenAt: new Date() } });
   return t;
+}
+
+/** Why a sample can't run under the board's own rules (it needs the live model then). */
+function ownRulesBlocked(code: string, why: string): string {
+  if (code === "mock" || code === "no-model") return "Your own rules need the live AI, which is off in this setup. Reset the rules to default to use the samples.";
+  if (code === "turnstile") return "Your own rules send samples to the live AI: pass the bot check below first.";
+  return `${why} Reset the rules to default to use the recorded samples.`;
 }
 
 // ---------- GET /api/demo/state ----------
@@ -120,16 +158,23 @@ async function budget() {
 }
 
 /** What the page needs besides the board: modes, whether a bot check is due, whether free text is open. */
-async function meta(hasBoard: boolean) {
+async function meta(sandboxId: string | null) {
   const b = await budget();
+  const block = await freeTextBlock(sandboxId);
   return {
     ok: true, aiMode: config().AI_MODE, mocked: mockedServices(), recordOnly: config().OUTBOUND === "record", unitSeconds: unitSeconds(),
-    hasBoard, needsHumanCheck: !hasBoard && publicDeploy() && !!config().TURNSTILE_SECRET_KEY,
-    budget: b && { left: b.left, limit: b.limit, resetsInS: b.resetsInS }, freeText: !b || b.left > 0,
+    hasBoard: !!sandboxId, needsHumanCheck: humanCheckOn() && !(sandboxId && (await humanPassed(sandboxId))),
+    budget: b && { left: b.left, limit: b.limit, resetsInS: b.resetsInS },
+    freeText: !block, freeTextWhy: block?.error ?? "", freeTextCode: block?.code ?? null,
   };
 }
 async function emptyState() {
-  return { ...(await meta(false)), now: new Date().toISOString(), offsetMs: 0, inFlight: 0, contacts: [], filtered: [], pending: [] };
+  return { ...(await meta(null)), now: new Date().toISOString(), offsetMs: 0, inFlight: 0, rules: rulesView({ ...(await boardRules("")), sendMode: "approval" }), contacts: [], filtered: [], pending: [] };
+}
+
+/** The rules as the page shows them, with the defaults so "Reset to default" needs no second request. */
+function rulesView(r: BoardRules) {
+  return { ...r, sendMode: r.sendMode, defaults: { scoring: [...DEFAULT_SCORING_RULE_LIST], writing: [...DEFAULT_WRITING_RULES] }, limits: { rules: RULES_MAX, chars: RULE_MAX_CHARS } };
 }
 
 export const demoStateGet = (req: Request) => withSandbox(req, async (sb) => json(200, await demoState(sb)), { create: false });
@@ -137,6 +182,8 @@ export const demoStateGet = (req: Request) => withSandbox(req, async (sb) => jso
 export async function demoState(sandboxId: string) {
   if (!sandboxId) throw new Error("demo state needs a sandbox");
   const off = await offsetMs(sandboxId);
+  const rules = await boardRules(sandboxId);
+  const custom = !(rules.scoringDefault && rules.writingDefault);
   const [messages, contacts] = await Promise.all([
     db().inboundMessage.findMany({ // the newest 200, then oldest first for display
       where: { sandboxId }, orderBy: { createdAt: "desc" }, take: 200,
@@ -154,6 +201,12 @@ export async function demoState(sandboxId: string) {
     return {
       id: m.id, channel: m.channel, body: m.body, fromName: m.fromName, receivedAt: m.receivedAt.toISOString(), createdAt: m.createdAt.toISOString(),
       status: m.status, contactId: l?.contactId ?? null,
+      demoReply: m.body === REPLY_TEXT, // sent by "Reply as …", not a new inquiry
+      // How Read gets its answer, so the page can say what it's waiting for.
+      // Once read, the model name says whether it was a replay; before that, the board's rules decide (own rules: live).
+      ai: config().AI_MODE === "mock" ? "mock"
+        : l?.model ? (l.model.includes("(recorded") ? "replay" : "live")
+        : config().AI_MODE === "recorded" && recordingFor(m.body, { ownRules: custom }) ? "replay" : "live",
       lead: l && {
         id: l.id, tier: l.tier, score: l.score, reason: l.reason, suggestedReply: l.suggestedReply, model: l.model,
         merged: l.merged, mergedBy: l.mergedBy, completedAt: l.completedAt?.toISOString() ?? null,
@@ -163,6 +216,7 @@ export async function demoState(sandboxId: string) {
         step: s.step, state: s.state, attempts: s.attempts,
         startedAt: s.startedAt?.toISOString() ?? null, doneAt: s.doneAt?.toISOString() ?? null,
         error: s.state === "failed" ? String((s.detail as { error?: string } | null)?.error ?? "") : null,
+        liveMs: s.state === "done" ? ((s.detail as { liveMs?: number } | null)?.liveMs ?? null) : null,
       })),
     };
   };
@@ -170,15 +224,16 @@ export async function demoState(sandboxId: string) {
   const inFlight = all.filter((m) => m.status === "queued" || m.status === "processing").length;
 
   return {
-    ...(await meta(true)), now: new Date(Date.now() + off).toISOString(), offsetMs: off, inFlight,
+    ...(await meta(sandboxId)), now: new Date(Date.now() + off).toISOString(), offsetMs: off, inFlight, rules: rulesView(rules),
     contacts: contacts
       .map((c) => ({
         id: c.id, name: c.name, company: c.company, email: c.emailNorm, phone: c.phoneE164,
         crmId: c.crmId, crmDealId: c.crmDealId, repliedAt: c.repliedAt?.toISOString() ?? null, lastInboundAt: c.lastInboundAt.toISOString(),
         messages: all.filter((m) => m.contactId === c.id),
         followups: c.followups.map((f) => ({
-          n: f.n, dueAt: f.dueAt.toISOString(), state: f.state, sentAt: f.sentAt?.toISOString() ?? null,
+          id: f.id, n: f.n, dueAt: f.dueAt.toISOString(), state: f.state, sentAt: f.sentAt?.toISOString() ?? null,
           stoppedReason: f.stoppedReason, channel: f.channel, text: f.text,
+          approval: f.approval, originalText: f.originalText,
         })),
       }))
       .sort((a, b) => b.lastInboundAt.localeCompare(a.lastInboundAt)),
@@ -202,19 +257,55 @@ const SendBody = z.object({
 export const demoSendPost = (req: Request) => withSandbox(req, async (sb, body, net) => {
   const b = SendBody.safeParse(body);
   if (!b.success) return json(400, { ok: false, error: "Check the message fields.", issues: b.error.issues.map((i) => i.path.join(".")) });
+  // A sample is replayed from a recording only under the default rules; with the board's own rules it goes to the
+  // live model like a message of your own, and needs what that needs (a model, budget, a passed bot check).
+  const rules = await boardRules(sb);
+  const ownRules = !(rules.scoringDefault && rules.writingDefault);
   const sample = !!b.data.presetId;
-  if (publicDeploy()) await hit(getDeps().redis, sample ? "samples" : "free-text", net);
-  // Free text with no recorded answer needs a live model call: refuse it up front once the day's budget is gone,
-  // rather than accept it and fail in the pipeline.
-  if (!sample && config().AI_MODE !== "mock" && !recordingFor(b.data.text ?? "")) {
-    const left = await budgetLeft(getDeps().redis);
-    if (left.left <= 0) return json(429, { ok: false, error: new LimitedError("budget", left.resetsInS).message, code: "budget" });
+  if (publicDeploy()) await hit(getDeps().redis, sample && !ownRules ? "samples" : "free-text", net);
+  // A message of your own goes to the live model: refuse it up front when that can't happen (stand-in only, no model,
+  // no budget left, bot check not passed), rather than accept it and fail in the pipeline. Its fields are checked
+  // first, so a missing phone number is named before anything else.
+  if (!sample) {
+    const fieldError = freeTextFieldError(b.data);
+    if (fieldError) return json(400, { ok: false, ...fieldError });
+    if (config().AI_MODE !== "mock" && !recordingFor(b.data.text ?? "")) {
+      const left = await budgetLeft(getDeps().redis); // read fresh, not the page's 30 s cache
+      if (left.left <= 0) return json(429, { ok: false, error: new LimitedError("budget", left.resetsInS).message, code: "budget" });
+    }
+    // A board made before its owner passed the check (or before checks were per board) passes it here, with the token
+    // the page sends along with a message of your own.
+    if (humanCheckOn() && typeof body?.turnstile === "string" && !(await humanPassed(sb))) {
+      const human = await humanCheck(body.turnstile, clientIp(req));
+      if (human === "ok") await markHuman(sb);
+      else if (human === "unavailable") return json(503, { ok: false, error: "The bot check couldn't be reached. Please try again in a moment.", code: "turnstile" });
+    }
+    const block = await freeTextBlock(sb);
+    if (block) return json(block.code === "budget" ? 429 : 403, { ok: false, ...block });
+  } else if (ownRules) {
+    if (humanCheckOn() && typeof body?.turnstile === "string" && !(await humanPassed(sb))) {
+      const human = await humanCheck(body.turnstile, clientIp(req));
+      if (human === "ok") await markHuman(sb);
+      else if (human === "unavailable") return json(503, { ok: false, error: "The bot check couldn't be reached. Please try again in a moment.", code: "turnstile" });
+    }
+    const block = await freeTextBlock(sb);
+    if (block) return json(block.code === "budget" ? 429 : 403, { ok: false, ...block, error: ownRulesBlocked(block.code, block.error), ownRules: true });
   }
   const r = await demoSend(sb, b.data);
   return "error" in r ? json(400, { ok: false, error: r.error, field: r.field }) : json(200, { ok: true, ...r });
 }, { create: true });
 
 type SendInput = z.infer<typeof SendBody>;
+
+/** What's missing or wrong in a message of your own, or null. */
+function freeTextFieldError(s: SendInput): { error: string; field: string } | null {
+  if (!s.text) return { error: "Write a message to send.", field: "text" };
+  if (s.channel === "whatsapp" && !s.phone) return { error: "A WhatsApp message needs the sender's phone number.", field: "phone" };
+  if (s.channel === "email" && !s.email) return { error: "An email needs the sender's address.", field: "email" };
+  if (s.channel === "form" && !s.email && !s.phone) return { error: "Add an email or a phone number.", field: "email" };
+  if (s.email && !z.email().safeParse(s.email).success) return { error: "That email address doesn't look right.", field: "email" };
+  return null;
+}
 
 export async function demoSend(sandboxId: string, s: SendInput): Promise<{ result: IntakeResult } | { error: string; field?: string }> {
   let from: { name?: string; email?: string; phone?: string };
@@ -226,13 +317,10 @@ export async function demoSend(sandboxId: string, s: SendInput): Promise<{ resul
     ({ from, body } = f.message);
     channel = f.message.channel;
   } else {
-    if (!s.text) return { error: "Write a message to send.", field: "text" };
+    const fieldError = freeTextFieldError(s);
+    if (fieldError) return fieldError;
     from = { name: s.name || undefined, email: s.email || undefined, phone: s.phone || undefined };
-    body = s.text;
-    if (channel === "whatsapp" && !from.phone) return { error: "A WhatsApp message needs the sender's phone number.", field: "phone" };
-    if (channel === "email" && !from.email) return { error: "An email needs the sender's address.", field: "email" };
-    if (channel === "form" && !from.email && !from.phone) return { error: "Add an email or a phone number.", field: "email" };
-    if (from.email && !z.email().safeParse(from.email).success) return { error: "That email address doesn't look right.", field: "email" };
+    body = s.text!;
   }
 
   const t = await touchSandbox(sandboxId);
@@ -251,9 +339,21 @@ export async function demoSend(sandboxId: string, s: SendInput): Promise<{ resul
 }
 
 // ---------- POST /api/demo/skip ----------
-export const demoSkipPost = (req: Request) => withSandbox(req, async (sb) => {
+// Body `{ to: "next", contactId? }`: skip to just past the next follow-up due for that lead (the one the page's
+// "Skip ahead to day N" names), or for any lead who hasn't replied (day 2 to day 5 is three days, which two fixed
+// 2-day skips overshoot or miss). Otherwise two days.
+export const demoSkipPost = (req: Request) => withSandbox(req, async (sb, body) => {
   await touchSandbox(sb);
-  const r = await skipAhead(sb, 2 * unitSeconds() * 1000);
+  const day = unitSeconds() * 1000;
+  let ms = 2 * day;
+  if (body?.to === "next") {
+    const next = await db().followup.findFirst({
+      where: { sandboxId: sb, state: "scheduled", contact: { repliedAt: null }, ...(z.uuid().safeParse(body.contactId).success && { contactId: body.contactId as string }) },
+      orderBy: { dueAt: "asc" }, select: { dueAt: true },
+    });
+    if (next) ms = Math.min(Math.max(next.dueAt.getTime() - (Date.now() + (await offsetMs(sb))) + 1000, 1000), 10 * day);
+  }
+  const r = await skipAhead(sb, ms);
   return json(200, { ok: true, ...r });
 }, { create: true });
 
@@ -283,11 +383,52 @@ export async function demoReply(sandboxId: string, contactId: string) {
   return { channel: "email" as const, result: result ?? null };
 }
 
+// ---------- POST /api/demo/rules ----------
+// Body: any of `scoring` and `writing` (a list of rules, or null for the defaults) and `sendMode`.
+const RulesBody = z.object({
+  scoring: RuleList.nullable().optional(),
+  writing: RuleList.nullable().optional(),
+  sendMode: z.enum(["auto", "approval"]).optional(),
+});
+
+export const demoRulesPost = (req: Request) => withSandbox(req, async (sb, body) => {
+  const b = RulesBody.safeParse(body);
+  if (!b.success) return json(400, { ok: false, error: `Each list needs 1 to ${RULES_MAX} rules of up to ${RULE_MAX_CHARS} characters.`, issues: b.error.issues.map((i) => i.path.join(".")) });
+  await touchSandbox(sb);
+  const before = await boardRules(sb);
+  const same = (v: string[] | null | undefined, list: readonly string[]) => (v === null ? null : v && sameRules(v, list) ? null : v);
+  const data: Prisma.SandboxUpdateInput = {};
+  if (b.data.scoring !== undefined) data.scoringRules = same(b.data.scoring, DEFAULT_SCORING_RULE_LIST) ?? Prisma.DbNull;
+  if (b.data.writing !== undefined) data.writingRules = same(b.data.writing, DEFAULT_WRITING_RULES) ?? Prisma.DbNull;
+  if (b.data.sendMode) data.sendMode = b.data.sendMode;
+  await db().sandbox.update({ where: { id: sb }, data });
+  // Require approval -> Auto-send: what was waiting is approved now, and what is already due goes out.
+  let released = 0;
+  if (b.data.sendMode === "auto" && before.sendMode === "approval") {
+    released = (await approveAllWaiting(sb, new Date(Date.now() + (await offsetMs(sb))))).length;
+  }
+  return json(200, { ok: true, rules: rulesView(await boardRules(sb)), released });
+}, { create: true });
+
+// ---------- POST /api/demo/followup ----------
+const DecideBody = z.object({ id: z.uuid(), action: z.enum(["approve", "edit", "reject"]), text: z.string().trim().min(1).max(600).optional() });
+
+export const demoFollowupPost = (req: Request) => withSandbox(req, async (sb, body) => {
+  const b = DecideBody.safeParse(body);
+  if (!b.success) return json(400, { ok: false, error: "A follow-up's text must be 1 to 600 characters." });
+  const r = await decideFollowup(sb, b.data.id, b.data, new Date(Date.now() + (await offsetMs(sb))));
+  return r ? json(200, { ok: true, ...r }) : json(404, { ok: false, error: "That follow-up isn't waiting on your board any more (it was sent, stopped, or the board was reset)." });
+}, { create: true });
+
 // ---------- POST /api/demo/reset ----------
 export const demoResetPost = (req: Request) => withSandbox(req, async (sb) => {
+  const passed = await humanPassed(sb);
   await clearSandbox(sb);
   const id = newSandboxId(); // a fresh id too, so a stale tab can't write into the cleared board
   await touchSandbox(id); // this visitor already passed the bot check: their new board counts as checked
+  // ...for messages of their own too. Without this the page asked for the check again after "Start over" and stalled
+  // the next action while it waited for a fresh token.
+  if (passed) await markHuman(id);
   return setCookie(json(200, { ok: true }), req, id);
 }, { create: true });
 

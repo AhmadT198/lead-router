@@ -9,20 +9,22 @@ const LINKS = [
   { href: "/admin", label: "Admin" },
 ];
 
+/** Sits on the ink field. The current page carries a lit underline, like the lit segment of the route. */
 export function Nav() {
   const path = usePathname();
   return (
     <nav aria-label="Main">
-      <ul className="flex flex-wrap gap-1 text-sm">
+      <ul className="-mx-2 flex flex-wrap text-sm">
         {LINKS.map((l) => {
           const on = l.href === "/" ? path === "/" : path.startsWith(l.href);
           return (
             <li key={l.href}>
               <Link
                 href={l.href} aria-current={on ? "page" : undefined}
-                className={`flex min-h-[44px] items-center rounded-control px-3 transition-colors ${on ? "bg-surface-2 font-medium text-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+                className={`relative flex min-h-[44px] items-center px-2.5 font-medium no-underline transition-colors sm:px-3 ${on ? "text-on-ink" : "text-muted hover:text-on-ink"}`}
               >
                 {l.label}
+                {on && <span aria-hidden className="absolute inset-x-2.5 bottom-1.5 h-[2px] rounded-full bg-route-lit sm:inset-x-3" />}
               </Link>
             </li>
           );

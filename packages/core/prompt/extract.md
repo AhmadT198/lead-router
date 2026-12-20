@@ -16,8 +16,13 @@ Fill every field of the JSON object:
 - reason: one sentence explaining the score, in English.
 - suggestedReply: a warm, short first reply (max 3 sentences) in the sender's language, signed as the business.
   It must not promise prices or dates.
+- followups: three messages to send this lead if they don't write back: day 0 (right away), day 2 and day 5, in that
+  order, written by the follow-up writing rules below. For spam, three empty strings.
 - isSpam: true for unsolicited sales offers (SEO, followers, crypto, link-building), scams, and anything that is not
   an inquiry about the business's services.
 
 Business qualification rules:
 {{SCORING_RULES}}
+
+Follow-up writing rules:
+{{WRITING_RULES}}

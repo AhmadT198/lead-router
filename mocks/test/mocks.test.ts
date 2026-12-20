@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { userPrompt } from "@lr/core";
 import { buildServer } from "../src/server";
+import { withDrafts } from "../src/llm";
 import fixtures from "../../fixtures/leads.json" with { type: "json" };
 
 const auth = { authorization: "Bearer test" };
@@ -12,9 +13,9 @@ describe("mock LLM", () => {
       if (!("extraction" in f) || !f.extraction) continue;
       const messages = [{ role: "system", content: "x" }, { role: "user", content: userPrompt(f.message) }];
       const plain = await app.inject({ method: "POST", url: "/llm/v1/chat/completions", payload: { model: "m", messages } });
-      expect(JSON.parse(plain.json().choices[0].message.content), f.id).toEqual(f.extraction);
+      expect(JSON.parse(plain.json().choices[0].message.content), f.id).toEqual(withDrafts(f.extraction as never));
       const tool = await app.inject({ method: "POST", url: "/llm/v1/chat/completions", payload: { model: "m", messages, tools: [{ type: "function", function: { name: "json" } }] } });
-      expect(JSON.parse(tool.json().choices[0].message.tool_calls[0].function.arguments), f.id).toEqual(f.extraction);
+      expect(JSON.parse(tool.json().choices[0].message.tool_calls[0].function.arguments), f.id).toEqual(withDrafts(f.extraction as never));
     }
     const stats = (await app.inject({ url: "/_stats" })).json();
     expect(stats.llm.fixtureHits).toBe(stats.llm.calls);
@@ -29,7 +30,7 @@ describe("mock LLM", () => {
     const events = r.body.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, ""));
     expect(events.at(-1)).toBe("[DONE]");
     const text = events.slice(0, -1).map((e) => JSON.parse(e).choices[0].delta.content ?? "").join("");
-    expect(JSON.parse(text)).toEqual({ output: f.extraction });
+    expect(JSON.parse(text)).toEqual({ output: withDrafts(f.extraction as never) }); // the model is asked for drafts too
   });
 
   it("reads unknown messages by rule and can be told to fail", async () => {

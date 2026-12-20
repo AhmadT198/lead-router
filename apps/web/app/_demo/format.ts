@@ -9,6 +9,18 @@ export const STEPS: { step: StepName; label: string }[] = [
   { step: "sheet", label: "Sheet" },
 ];
 
+/** How many steps of a message have finished, counted in pipeline order (a failed step counts: it's shown). */
+export function finished(m: { steps: { step: string; state: string }[] }): number {
+  let n = 0;
+  for (const { step } of STEPS) {
+    const s = m.steps.find((x) => x.step === step);
+    if (!s || s.state === "pending" || s.state === "running") break;
+    n++;
+    if (s.state === "failed") break;
+  }
+  return n;
+}
+
 export const CHANNEL_NAME: Record<Channel, string> = { whatsapp: "WhatsApp", form: "Web form", email: "Email" };
 
 export const TIER_NAME: Record<Tier, string> = { hot: "Hot", warm: "Warm", cold: "Cold", spam: "Spam" };
@@ -17,6 +29,15 @@ export function duration(from: string | null, to: string | null): string {
   if (!from || !to) return "";
   const ms = Math.max(0, new Date(to).getTime() - new Date(from).getTime());
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** A step's time. A replayed AI read takes no time, so it shows the live model's time from the recording instead
+ * (the caller labels it with LIVE_TIME). */
+export const LIVE_TIME = "live model time";
+
+export function stepTime(s: { step: string; startedAt: string | null; doneAt: string | null; liveMs: number | null }): string {
+  if (s.liveMs == null) return duration(s.startedAt, s.doneAt);
+  return s.liveMs < 1000 ? `${s.liveMs} ms` : `${(s.liveMs / 1000).toFixed(1)} s`;
 }
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });

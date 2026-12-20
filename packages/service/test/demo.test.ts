@@ -2,10 +2,10 @@
 //   - skip ahead sends what is due on the sandbox clock; a reply stops the rest
 //   - a contact made after a skip gets due dates on the sandbox clock (day 2 is not already past)
 //   - "reply as lead" goes through the real WhatsApp signature check
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
-import { closeDeps, closeQueue, config, runLead, setDeps, simulateWhatsapp, skipAhead } from "../src";
+import { closeDeps, closeQueue, config, defaultTenant, runLead, setDeps, simulateWhatsapp, skipAhead } from "../src";
 
 const run = Date.now().toString(36);
 const digits = String(Math.floor(Math.random() * 10_000)).padStart(4, "0"); // a phone of its own each run: the mock counts sends per recipient
@@ -25,6 +25,12 @@ async function say(sandbox: string, phone: string, text: string) {
   await runLead(id); // what the worker would do with the queued job
 }
 const outcomes = (r: { outcome: string }[]) => r.map((x) => x.outcome);
+
+// These boards test the clock on Auto-send; Require approval has its own tests (demo-flows.test.ts).
+beforeAll(async () => {
+  const t = await defaultTenant();
+  for (const id of sandboxes) await db().sandbox.upsert({ where: { id }, create: { id, tenantId: t.id, sendMode: "auto" }, update: { sendMode: "auto" } });
+});
 
 afterAll(async () => {
   for (const s of sandboxes) {

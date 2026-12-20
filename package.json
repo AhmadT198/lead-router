@@ -30,7 +30,8 @@
     "n8n:setup": "tsx --env-file=.env n8n/setup.ts",
     "n8n:record": "tsx --env-file=.env n8n/record-run.ts",
     "n8n:screenshot": "tsx --env-file=.env n8n/screenshot-canvas.ts",
-    "n8n:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile n8n up -d n8n"
+    "n8n:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile n8n up -d n8n",
+    "record:timings": "tsx --env-file=.env scripts/record-timings.ts"
   },
   "dependencies": {
     "@lr/adapters": "workspace:*",

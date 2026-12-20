@@ -3,11 +3,12 @@
 // simple rule-based reading. Both editions call it (the AI SDK's openai-compatible provider, n8n's OpenAI node),
 // so "same input, same output" is something the suite can check.
 import type { FastifyInstance } from "fastify";
-import { bodyKey, LeadExtraction } from "@lr/core";
+import { bodyKey, followupText, LeadExtraction, type LeadReply } from "@lr/core";
 import fixtures from "../../fixtures/leads.json" with { type: "json" };
+import samples from "../../fixtures/demo-samples.json" with { type: "json" };
 
 const byKey = new Map<string, LeadExtraction>();
-for (const f of fixtures.leads) if ("extraction" in f && f.extraction) byKey.set(bodyKey(f.message.body), LeadExtraction.parse(f.extraction));
+for (const f of [...fixtures.leads, ...samples.leads]) if ("extraction" in f && f.extraction) byKey.set(bodyKey(f.message.body), LeadExtraction.parse(f.extraction));
 
 /** The message text between the <<< >>> markers userPrompt() puts around it (or the whole turn). */
 export function messageBody(user: string): string {
@@ -39,8 +40,15 @@ export function ruleBased(user: string): LeadExtraction {
     name: meta(user, "sender name"), company: null, email: meta(user, "sender email"), phone: meta(user, "sender phone"),
     need: body.slice(0, 120), budget, timeline: urgent ? "ASAP" : null, urgency: urgent ? "high" : budget ? "medium" : "low",
     language: /[؀-ۿ]/.test(body) ? "ar" : "en", score, reason: "Rule-based mock reading.",
-    suggestedReply: spam ? "" : "Thanks for reaching out! We'll get back to you shortly. – Pixel & Pine Studio", isSpam: spam,
+    suggestedReply: spam ? "" : "Thanks for reaching out! We'll get back to you shortly. – Demo Studio", isSpam: spam,
   };
+}
+
+/** The model is asked for three follow-up drafts too; a fixture without them gets the built-in texts (none for spam). */
+export function withDrafts(x: LeadExtraction): LeadReply {
+  if (x.followups?.length === 3) return x as LeadReply;
+  const p = { displayName: x.name, need: x.need, suggestedReply: x.suggestedReply };
+  return { ...x, followups: x.isSpam ? ["", "", ""] : [1, 2, 3].map((n) => followupText(n, p)) };
 }
 
 export type LlmState = { calls: number; fixtureHits: number; latency: [number, number]; failNext: number; lastRequest?: unknown };
@@ -70,7 +78,7 @@ export function registerLlm(app: FastifyInstance, s: () => LlmState) {
     const user = text([...b.messages].reverse().find((m) => m.role === "user")?.content ?? "");
     const hit = byKey.get(bodyKey(messageBody(user)));
     if (hit) st.fixtureHits++;
-    const record = hit ?? ruleBased(user);
+    const record = withDrafts(hit ?? ruleBased(user));
     // LangChain's structured output parser (n8n) asks for {"output": {...}} in format instructions it appends to the
     // user turn; a real model follows them, so the mock does too.
     const wantsWrapper = /"required":\s*\["output"\]/.test(user);

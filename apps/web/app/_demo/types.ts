@@ -4,7 +4,7 @@ export type Tier = "hot" | "warm" | "cold" | "spam";
 export type StepName = "extract" | "dedupe" | "crm" | "notify" | "schedule" | "sheet";
 export type StepState = "pending" | "running" | "done" | "skipped" | "failed";
 
-export type Step = { step: StepName; state: StepState; attempts: number; startedAt: string | null; doneAt: string | null; error: string | null };
+export type Step = { step: StepName; state: StepState; attempts: number; startedAt: string | null; doneAt: string | null; error: string | null; liveMs: number | null };
 export type Lead = {
   id: string; tier: Tier | null; score: number | null; reason: string | null; suggestedReply: string | null; model: string | null;
   merged: boolean; mergedBy: string | null; completedAt: string | null;
@@ -13,8 +13,23 @@ export type Lead = {
 export type Message = {
   id: string; channel: Channel; body: string; fromName: string | null; receivedAt: string; createdAt: string;
   status: "queued" | "processing" | "done" | "failed"; contactId: string | null; lead: Lead | null; steps: Step[];
+  /** How Read gets its answer: the live model, a recorded answer replayed at its live speed, or the rule-based mock. */
+  ai: "live" | "replay" | "mock";
+  /** Sent by the demo's "Reply as …" button. */
+  demoReply: boolean;
 };
-export type Followup = { n: number; dueAt: string; state: "scheduled" | "sent" | "stopped"; sentAt: string | null; stoppedReason: string | null; channel: Channel; text: string };
+export type Followup = {
+  id: string; n: number; dueAt: string; state: "scheduled" | "sent" | "stopped"; sentAt: string | null; stoppedReason: string | null; channel: Channel; text: string;
+  /** Require approval: pending until a person approves; Auto-send: approved as drafted. */
+  approval: "pending" | "approved" | "rejected";
+  /** The model's draft, when a person edited the text. */
+  originalText: string | null;
+};
+export type SendMode = "auto" | "approval";
+export type Rules = {
+  scoring: string[]; writing: string[]; sendMode: SendMode; scoringDefault: boolean; writingDefault: boolean;
+  defaults: { scoring: string[]; writing: string[] }; limits: { rules: number; chars: number };
+};
 export type Contact = {
   id: string; name: string | null; company: string | null; email: string | null; phone: string | null;
   crmId: string | null; crmDealId: string | null; repliedAt: string | null; lastInboundAt: string;
@@ -27,6 +42,9 @@ export type DemoState = {
   hasBoard: boolean; needsHumanCheck: boolean;
   /** Today's live model calls (null with the mock); free text turns off when none are left. */
   budget: { left: number; limit: number; resetsInS: number } | null; freeText: boolean;
+  /** Why messages of your own are off, in a sentence for the page ("" when they're on). */
+  freeTextWhy: string; freeTextCode: "mock" | "no-model" | "budget" | "turnstile" | null;
+  rules: Rules;
   contacts: Contact[]; filtered: Message[]; pending: Message[];
 };
 export type Preset = { id: string; label: string; channel: Channel; from: { name?: string; email?: string; phone?: string }; body: string };

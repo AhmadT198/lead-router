@@ -8,12 +8,12 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { LeadExtraction, SHEET_COLUMNS, systemPrompt } from "@lr/core";
+import { LeadReply, SHEET_COLUMNS, systemPrompt } from "@lr/core";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const LIB = readFileSync(here("./code/lib.js"), "utf8").replace(/^export /gm, "");
 const SYSTEM = systemPrompt();
-const SCHEMA = JSON.stringify(z.toJSONSchema(LeadExtraction), null, 2);
+const SCHEMA = JSON.stringify(z.toJSONSchema(LeadReply), null, 2);
 
 // Credentials are made by n8n/setup.ts; their ids are local to one n8n install. Without the file, names only.
 const credsFile = process.argv.includes("--creds") ? process.argv[process.argv.indexOf("--creds") + 1]! : here("../.tmp/n8n-creds.json");
@@ -237,7 +237,7 @@ for (const k of [1, 2, 3]) {
   }
   const build = add(`Follow-up ${k}`, "n8n-nodes-base.code", 2, [x, 200], code(`
 const m = $("Sheet row").first().json.m;
-const text = followupText(${k}, { displayName: m.who.displayName, need: m.x.need, suggestedReply: m.x.suggestedReply });
+const text = followupText(${k}, { displayName: m.who.displayName, need: m.x.need, suggestedReply: m.x.suggestedReply, followups: m.x.followups });
 const base = $env.LR_FOLLOWUP_BASE_URL;
 // Reply on the channel they used: WhatsApp to their number, otherwise email.
 if (m.msg.channel === "whatsapp" && m.who.phone) return [{ json: { url: base + "/whatsapp/v21.0/" + ($env.LR_WHATSAPP_PHONE_NUMBER_ID || "0") + "/messages",

@@ -7,57 +7,88 @@ const card = (page: Page, name: string) => page.locator("article", { has: page.g
 
 test("the demo script", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("AI lead intake for a small web studio");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reliable AI lead intake for WhatsApp, web forms and email");
+  await expect(page.getByRole("heading", { name: "Try the demo", level: 2 })).toBeVisible();
+  await expect(page.getByText(/^Demo data ·/)).toBeVisible(); // the demo says it is one
+  const steps = page.getByRole("list", { name: "Demo steps" });
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Send a lead");
   await expect(page.getByText("No leads yet.")).toBeVisible();
   await expect(page.getByText(/local mock server/)).toBeVisible(); // says what is a stand-in
 
   await page.getByRole("button", { name: /Dental clinic wants a chatbot/ }).click();
-  await page.getByRole("button", { name: "Send WhatsApp message" }).click();
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
   await expect(page.getByText("Received and queued.")).toBeVisible();
 
-  const sara = card(page, "Sara Khan");
-  await expect(sara.getByText("Hot lead · 86")).toBeVisible({ timeout: 20_000 });
-  const rail = sara.getByRole("list", { name: "Pipeline steps" }).first();
+  const lead = card(page, "Demo user 1");
+  await expect(lead.getByText("Hot lead · 90")).toBeVisible({ timeout: 20_000 });
+  const need = (await lead.locator("[data-need]").innerText()).trim(); // the model's own words, so read, not typed in
+  expect(need).toMatch(/chatbot/i);
+  await lead.getByText("Show details").click(); // the card opens on a summary and its follow-ups; the messages and steps are one click in
+  // the route above the board follows the same message to its end
+  const route = page.getByRole("list", { name: "Pipeline route for your latest inquiry" });
+  await expect(route.locator('li[data-state="done"]')).toHaveCount(6, { timeout: 20_000 });
+  await expect(page.getByText(/All six stations (in|done)/)).toBeVisible();
+  const rail = lead.getByRole("list", { name: "Pipeline steps" }).first();
   for (const step of ["Read", "Match", "HubSpot", "Slack", "Follow-ups", "Sheet"]) {
     await expect(rail.locator('li[data-state="done"]', { hasText: step })).toBeVisible({ timeout: 20_000 });
   }
-  await expect(sara.getByText("Slack alert sent")).toBeVisible();
-  await expect(sara.getByText(/In HubSpot/)).toBeVisible({ timeout: 20_000 });
+  await expect(lead.getByText("Slack alert sent")).toBeVisible();
+  await expect(lead.getByText(/In HubSpot/)).toBeVisible({ timeout: 20_000 });
 
   // a webhook delivered twice is one message
   await page.getByRole("button", { name: "Deliver it again" }).click();
   await expect(page.getByText("Ignored: this message id was already received.")).toBeVisible();
-  await expect(sara.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(1);
+  await expect(lead.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(1);
 
-  // follow-ups: day 0 goes at once, day 2 after a skip; a reply stops day 5
-  const followups = sara.getByRole("region", { name: "Follow-ups" });
-  await expect(followups.getByText(/^Sent/)).toHaveCount(1, { timeout: 20_000 });
-  await page.getByRole("button", { name: "Skip ahead 2 days" }).click();
-  await expect(page.getByText(/Two days later: 1 follow-up sent/)).toBeVisible();
-  await expect(followups.getByText(/^Sent/)).toHaveCount(2);
+  // follow-ups: the AI drafted three, each waits for approval (a new board starts on Require approval)
+  const followups = lead.getByRole("region", { name: /Follow-up messages the AI wrote/ });
+  await expect(followups.locator('[data-followup="waiting"]')).toHaveCount(3);
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Approve the day 0 message");
+  await steps.getByRole("button", { name: "Approve Demo user 1's day 0 message" }).click();
+  await expect(page.getByText("Demo user 1's day 0 message is approved and sent.")).toBeVisible();
+  await expect(followups.locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent");
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Skip ahead 2 days");
+  await steps.getByRole("button", { name: "Skip ahead 2 days" }).click();
+  await expect(page.getByText(/Two days later: 0 follow-ups sent, 1 waiting for your approval/)).toBeVisible();
+  await expect(followups.locator('[data-day="2"]')).toHaveAttribute("data-followup", "waiting"); // due, but not approved: not sent
 
-  await sara.getByRole("button", { name: "Reply as Sara" }).click();
-  await expect(page.getByText("Sara Khan replied by WhatsApp.", { exact: false })).toBeVisible();
-  await expect(followups.getByText("Will stop: lead replied")).toBeVisible({ timeout: 20_000 });
-  await expect(sara.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(2, { timeout: 20_000 });
-  await expect(sara.locator('li[data-state="done"]', { hasText: "Sheet" })).toHaveCount(2, { timeout: 20_000 }); // the reply is fully processed
-  await expect(sara.getByText("Hot lead · 86")).toBeVisible(); // "yes, let's talk" doesn't turn a hot lead cold
-  await expect(sara.getByText("A website chatbot for a dental clinic.")).toBeVisible();
-  await page.getByRole("button", { name: "Skip ahead 2 days" }).click();
-  await page.getByRole("button", { name: "Skip ahead 2 days" }).click();
-  await expect(followups.getByText("Stopped: lead replied")).toBeVisible();
+  // edit day 2, then approve it: the edited text is what goes out, and the AI's draft is kept
+  const day2 = followups.locator('[data-day="2"]');
+  const draft = (await day2.locator("p").first().innerText()).trim();
+  await day2.getByRole("button", { name: /^Edit/ }).click();
+  await day2.getByRole("textbox").fill("Hi! Checking in on the chatbot for your clinic. Would a short call on Thursday work? – Demo Studio");
+  await day2.getByRole("button", { name: "Save and approve" }).click();
+  await expect(day2).toHaveAttribute("data-followup", "sent");
+  await expect(day2.getByText("Would a short call on Thursday work?", { exact: false })).toBeVisible();
+  await day2.getByText("Edited by you").click();
+  await expect(day2.getByText(draft)).toBeVisible();
+
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Reply as Demo user 1");
+  await expect(steps.getByRole("button", { name: "Skip ahead to day 5" })).toBeVisible(); // replying now isn't forced
+  await steps.getByRole("button", { name: "Reply as Demo user 1" }).click();
+  await expect(page.getByText("Demo user 1 replied by WhatsApp.", { exact: false })).toBeVisible();
+  await expect(lead.getByText("They replied, so the ones not sent yet won't be.")).toBeVisible({ timeout: 20_000 });
+  await expect(followups.locator('[data-day="5"]').getByText("Cancelled: lead replied")).toBeVisible({ timeout: 20_000 });
+  await expect(followups.locator('[data-day="5"]').getByRole("button")).toHaveCount(0); // nothing left to approve
+  await expect(lead.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(2, { timeout: 20_000 });
+  await expect(lead.locator('li[data-state="done"]', { hasText: "Sheet" })).toHaveCount(2, { timeout: 20_000 }); // the reply is fully processed
+  await expect(lead.getByText("Hot lead · 90")).toBeVisible(); // "yes, let's talk" doesn't turn a hot lead cold
+  await expect(lead.locator("[data-need]")).toHaveText(need); // the reply's own "need" doesn't replace theirs
+  await expect(page.getByText("All steps done.", { exact: false })).toBeVisible();
+  await expect(page.getByText("The reply stopped the follow-ups that hadn't gone out yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Skip ahead/ })).toHaveCount(0); // nothing left that a skip would send
 
   // the same person by the web form: merged into the same card, not a second contact
   await page.getByRole("tab", { name: "Web form" }).click();
-  await page.getByRole("button", { name: /Same clinic, now by form/ }).click();
-  await page.getByRole("button", { name: "Submit the form" }).click();
-  await expect(sara.getByText(/Merged, not duplicated · same phone/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("article h3", { hasText: "Khan" })).toHaveCount(1);
+  await page.getByRole("button", { name: /Demo user 1 again, by form/ }).click();
+  await page.getByRole("button", { name: "Submit the demo form" }).click();
+  await expect(lead.getByText("Merged, same phone")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("article h3", { hasText: "Demo user 1" })).toHaveCount(1);
 
   // spam is filtered, not on the board
   await page.getByRole("tab", { name: "WhatsApp" }).click();
   await page.getByRole("button", { name: /Followers offer/ }).click();
-  await page.getByRole("button", { name: "Send WhatsApp message" }).click();
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
   await expect(page.getByText(/Filtered as spam \(1\)/)).toBeVisible({ timeout: 20_000 });
 
   // the filled board, in both themes
@@ -67,20 +98,127 @@ test("the demo script", async ({ page }) => {
     expect(r.violations.map((v) => `${scheme}: ${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   }
 
-  await page.getByRole("button", { name: "Clear board" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(page.getByText("No leads yet.")).toBeVisible();
 });
 
-test("free text: a missing field is named, and what was typed stays", async ({ page }) => {
+const rulesTab = (page: Page) => page.getByRole("tab", { name: /^Rules/ });
+
+test("Auto-send: follow-ups go out on their day without approval, and one can be cancelled before it goes", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Message").fill("Hi, do you build booking sites for physio clinics?");
-  await page.getByRole("button", { name: "Send WhatsApp message" }).click();
+  await rulesTab(page).click();
+  await page.getByRole("radio", { name: "Auto-send" }).click();
+  await expect(page.getByText("Auto-send is on.")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Auto-send" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("tab", { name: "Send a lead" }).click();
+  await page.getByRole("tab", { name: "Web form" }).click();
+  await page.getByRole("button", { name: "Submit the demo form" }).click();
+  const lead = page.locator("article").first();
+  const followups = lead.getByRole("region", { name: /sent automatically on their day/ });
+  await expect(followups.locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent", { timeout: 30_000 }); // the worker sent it, nobody approved it
+  const steps = page.getByRole("list", { name: "Demo steps" });
+  await expect(steps.getByText("Approve the day 0 message")).toHaveCount(0); // no approval step on Auto-send
+  const day5 = followups.locator('[data-day="5"]');
+  await expect(day5).toHaveAttribute("data-followup", "approved");
+  await day5.getByRole("button", { name: /^Cancel/ }).click();
+  await expect(day5.getByText("Cancelled by you")).toBeVisible();
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.getByText("No leads yet.")).toBeVisible();
+  await rulesTab(page).click();
+  await expect(page.getByRole("radio", { name: "Require approval" })).toHaveAttribute("aria-checked", "true"); // Start over resets the mode
+});
+
+test("rules: shown as lists; editable with the live AI, locked with the reason when there is none; Start over resets them", async ({ page }) => {
+  await page.goto("/");
+  await rulesTab(page).click();
+  const panel = page.getByRole("tabpanel", { name: /^Rules/ });
+  await expect(panel.getByRole("heading", { name: "Scoring rules" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "How follow-ups are written" })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Scoring rule 3" })).toHaveValue("Raises the score: a stated budget of $1,500 or more.");
+  const state = await page.evaluate(() => fetch("/api/demo/state").then((r) => r.json()));
+  if (state.freeTextCode === "mock" || state.freeTextCode === "no-model") {
+    await expect(panel.getByRole("status")).toContainText("can't change anything");
+    await expect(panel.getByRole("textbox", { name: "Scoring rule 1" })).toBeDisabled();
+    return;
+  }
+  await panel.getByRole("button", { name: "Add a writing rule" }).click();
+  await panel.getByRole("textbox", { name: "Writing rule 8" }).fill("Always mention their budget.");
+  await panel.getByRole("button", { name: "Save rules" }).click();
+  await expect(panel.getByText("Rules saved.", { exact: false })).toBeVisible();
+  await expect(rulesTab(page)).toContainText("your own");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(rulesTab(page)).not.toContainText("your own");
+  await expect(panel.getByRole("textbox", { name: "Writing rule 8" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Save rules" })).toHaveCount(0);
+});
+
+test("two leads, Start over while the first is still running, then a clean second run", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
+  await page.getByRole("button", { name: "Start over" }).click(); // mid-run, before the ball reaches the end
+  await expect(page.getByText("No leads yet.")).toBeVisible({ timeout: 20_000 });
+  const steps = page.getByRole("list", { name: "Demo steps" });
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Send a lead");
+
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
+  await expect(card(page, "Demo user 1").getByText("Hot lead · 90")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("tab", { name: "Email" }).click();
+  await page.getByRole("button", { name: "Send the demo email" }).click();
+  await expect(page.locator("article")).toHaveCount(2, { timeout: 30_000 });
+  const second = page.locator("article").filter({ hasNot: page.getByRole("heading", { name: "Demo user 1", level: 3 }) });
+  const name = (await second.getByRole("heading", { level: 3 }).innerText()).trim();
+  await expect(steps.getByRole("button", { name: `Approve ${name}'s day 0 message` })).toBeVisible({ timeout: 20_000 }); // the tracker follows the newest lead
+  // the older card's own buttons still work
+  await card(page, "Demo user 1").getByRole("button", { name: "Approve Demo user 1's day 0 message" }).click();
+  await expect(card(page, "Demo user 1").locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent");
+  await card(page, "Demo user 1").getByRole("button", { name: "Reply as Demo user 1" }).click();
+  await expect(card(page, "Demo user 1").getByText("They replied", { exact: false })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("article").filter({ hasText: name }).getByText("They replied", { exact: false })).toHaveCount(0);
+  // the tracker follows the second lead from its own step 2: nothing of the first lead's run carries over
+  await expect(steps.locator("li[aria-current=step]")).toContainText("Approve the day 0 message");
+  await expect(steps.getByRole("button", { name: `Reply as ${name}` })).toHaveCount(0);
+  await expect(steps.getByRole("button", { name: /Skip ahead to day 0/ })).toHaveCount(0);
+
+  // reload in the middle: finished leads show complete, nothing replays from scratch
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(2, { timeout: 20_000 });
+  expect(errors).toEqual([]);
+});
+
+test("free text: locked until it can reach the live model, then a missing field is named and what was typed stays", async ({ page }) => {
+  // A message of your own always goes to the live model, so it costs a real call: this test never sends one.
+  await page.goto("/");
+  await page.getByRole("button", { name: /Write your own/ }).click();
+  const message = page.getByRole("textbox", { name: "Message" });
+  const state = await page.evaluate(() => fetch("/api/demo/state").then((r) => r.json()));
+  if (state.freeTextCode && state.freeTextCode !== "turnstile") {
+    // stand-in only, no model key, or no budget left: greyed out, with the reason, and nothing to send
+    await expect(message).toBeDisabled();
+    await expect(page.getByRole("status").filter({ hasText: state.freeTextWhy })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send demo WhatsApp message" })).toBeDisabled();
+    return;
+  }
+  await expect(message).toBeEnabled({ timeout: 20_000 }); // the bot check passes (test keys locally), then it opens
+  await message.fill("Hi, do you build booking sites for physio clinics?");
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "needs the sender's phone number" })).toBeVisible();
-  await expect(page.getByLabel("Message")).toHaveValue("Hi, do you build booking sites for physio clinics?");
-  await page.getByLabel("WhatsApp number").fill("+1 555 0100 777");
-  await page.getByRole("button", { name: "Send WhatsApp message" }).click();
-  await expect(page.locator("article")).toHaveCount(1, { timeout: 20_000 });
-  await page.getByRole("button", { name: "Clear board" }).click();
+  await expect(message).toHaveValue("Hi, do you build booking sites for physio clinics?");
+});
+
+// 664 px is about what mobile Safari shows of a 390 x 844 phone once its toolbars are in. The first screen names the
+// product, shows the measured numbers and offers "Try the demo", which jumps to the composer.
+test("the first screen offers the demo, and the demo starts one press from there", async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 664]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const cta = page.getByRole("link", { name: "Try the demo" });
+    const box = await cta.boundingBox();
+    expect(box && box.y + box.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+    await cta.click();
+    await expect(page.getByRole("button", { name: "Send demo WhatsApp message" })).toBeInViewport();
+  }
 });
 
 const PAGES = ["/", "/scale", "/n8n", "/admin", "/video"];
@@ -91,7 +229,9 @@ for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 900 });
       for (const path of PAGES) {
         await page.goto(path);
-        await page.waitForLoadState("networkidle");
+        // not "networkidle": the Cloudflare bot check widget keeps a connection busy for as long as it is shown
+        await page.waitForLoadState("load");
+        await page.waitForTimeout(800);
         const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(sideways, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
         const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

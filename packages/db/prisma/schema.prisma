@@ -72,6 +72,18 @@ enum FollowupState {
   stopped
 }
 
+/// Auto-send: follow-ups go out on schedule. Approval: each waits for a person to approve it.
+enum SendMode {
+  auto
+  approval
+}
+
+enum Approval {
+  pending
+  approved
+  rejected
+}
+
 enum CrmMode {
   mock
   mirror
@@ -92,6 +104,10 @@ model Sandbox {
   id            String   @id // the visitor's cookie value
   tenantId      String   @db.Uuid
   clockOffsetMs BigInt   @default(0)
+  /// The board's own rules (string arrays); null means the defaults in @lr/core.
+  scoringRules  Json?
+  writingRules  Json?
+  sendMode      SendMode @default(approval)
   createdAt     DateTime @default(now())
   lastSeenAt    DateTime @default(now())
 
@@ -213,6 +229,10 @@ model Followup {
   recipient String? // phone (E.164) for WhatsApp, else email
   sentAt    DateTime?
   stoppedReason String?
+  approval     Approval  @default(approved)
+  approvedAt   DateTime?
+  /// The model's draft, kept when a person edited the text before approving.
+  originalText String?
 
   @@unique([contactId, n])
   @@index([state, dueAt])

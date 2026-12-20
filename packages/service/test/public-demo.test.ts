@@ -9,10 +9,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { FollowupSender, InboundMessage, LeadExtraction } from "@lr/core";
 import { parseForm } from "@lr/core";
 import { closeDb, db } from "@lr/db";
-import fixtures from "../../../fixtures/leads.json" with { type: "json" };
+import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
 import {
-  cleanupGet, cleanupSandboxes, closeDeps, closeQueue, clearSandbox, defaultTenant, demoReplyPost, demoSendPost, demoSkipPost, demoStateGet, formPost, getDeps, intake,
-  resetConfig, runLead, SANDBOX_COOKIE, sendFollowup, setDeps,
+  cleanupGet, cleanupSandboxes, closeDeps, closeQueue, clearSandbox, defaultTenant, demoReplyPost, demoResetPost, demoSendPost, demoSkipPost, demoStateGet, formPost, getDeps, intake,
+  config, resetConfig, runLead, SANDBOX_COOKIE, sendFollowup, setDeps,
 } from "../src";
 import { LIMITS, LimitedError, spendLlmCall } from "../src/limits";
 import { recordingFor } from "../src/recorded";
@@ -27,6 +27,8 @@ const PUBLIC_ENV: Record<string, string> = {
   WHATSAPP_APP_SECRET: "test-app-secret-0123456789", WHATSAPP_VERIFY_TOKEN: "test-verify-token", INTAKE_TOKEN: "test-intake-token-0123456789",
   ADMIN_TOKEN: "test-admin-token-0123456789abcdef", CRON_SECRET: "test-cron-secret-0123456789abcdef0123456789", METRICS: "0", ALLOW_SANDBOX_HEADER: "0",
   DAILY_LLM_CALLS: "300",
+  // Messages of your own need a model key to be accepted at all; CI has none, so a placeholder stands in.
+  GOOGLE_API_KEY: process.env.GOOGLE_API_KEY || "placeholder-not-a-real-key",
 };
 const saved: Record<string, string | undefined> = {};
 function useEnv(e: Record<string, string>) {
@@ -71,30 +73,79 @@ afterAll(async () => {
   await closeDb();
 });
 
+describe("the bot check on a local machine (NEXT_PUBLIC_TURNSTILE_TEST=1)", () => {
+  it("runs with Cloudflare's test keys: a message of your own is locked until it passes, then opens", async () => {
+    // Local: not a public deploy, the real secret left in place, only the test switch on.
+    useEnv({ DEPLOY_ENV: "local", TURNSTILE_SECRET_KEY: "the-real-secret-stays-unused", NEXT_PUBLIC_TURNSTILE_TEST: "1" });
+    try {
+      const ip = freshIp();
+      const before = (await stateOf(undefined, ip)) as Awaited<ReturnType<typeof stateOf>> & { freeTextCode: string };
+      expect([before.needsHumanCheck, before.freeText, before.freeTextCode]).toEqual([true, false, "turnstile"]);
+      const none = await send({ phone: "+1 555 0100 991", text: "We need a booking site." }, { ip });
+      expect(none.status).toBe(403); // no token, no board
+      const ok = await send({ presetId: "D01", turnstile: TOKEN }, { ip }); // the test secret accepts the dummy token
+      expect(ok.status).toBe(200);
+      const after = (await stateOf(cookieOf(ok), ip)) as Awaited<ReturnType<typeof stateOf>> & { freeTextCode: string | null };
+      expect([after.needsHumanCheck, after.freeText, after.freeTextCode]).toEqual([false, true, null]);
+    } finally {
+      useEnv(PUBLIC_ENV);
+      process.env.NEXT_PUBLIC_TURNSTILE_TEST = "0";
+      resetConfig();
+    }
+  });
+});
+
 describe("a new visitor on the public demo", () => {
   it("needs the bot check before a board exists, and only once", async () => {
     const ip = freshIp();
     expect((await stateOf(undefined, ip)).needsHumanCheck).toBe(true);
 
-    const none = await send({ presetId: "F01" }, { ip });
+    const none = await send({ presetId: "D01" }, { ip });
     expect(none.status).toBe(403);
     expect(((await none.json()) as { code: string }).code).toBe("turnstile");
     expect(cookieOf(none)).toBeUndefined();
 
-    const ok = await send({ presetId: "F01", turnstile: TOKEN }, { ip });
+    const ok = await send({ presetId: "D01", turnstile: TOKEN }, { ip });
     expect(ok.status).toBe(200);
     const cookie = cookieOf(ok)!;
     const s = await stateOf(cookie, ip);
     expect(s).toMatchObject({ needsHumanCheck: false, hasBoard: true, recordOnly: true });
 
-    const again = await send({ presetId: "F19" }, { cookie, ip }); // no token: the board exists now
+    const again = await send({ presetId: "D04" }, { cookie, ip }); // no token: the board exists now
     expect(again.status).toBe(200);
+  });
+
+  it("Start over keeps the passed check: the new board needs no second check, so nothing waits for a token", async () => {
+    const ip = freshIp();
+    const cookie = cookieOf(await send({ presetId: "D01", turnstile: TOKEN }, { ip }))!;
+    const r = await demoResetPost(new Request(`${BASE}/reset`, { method: "POST", body: "{}", headers: { "content-type": "application/json", "x-real-ip": ip, cookie: `${SANDBOX_COOKIE}=${cookie}` } }));
+    expect(r.status).toBe(200);
+    const fresh = cookieOf(r)!;
+    expect(fresh).not.toBe(cookie);
+    const after = await stateOf(fresh, ip);
+    expect([after.hasBoard, after.needsHumanCheck, after.freeText]).toEqual([true, false, true]);
+  });
+
+  it("a board not marked as checked: a sample never waits on Cloudflare; a message of your own passes the check", async () => {
+    const ip = freshIp();
+    const cookie = cookieOf(await send({ presetId: "D01", turnstile: TOKEN }, { ip }))!;
+    // as a board made before checks were kept per board (or by "Start over" before it kept the mark)
+    await getDeps().redis.eval("return redis.call('DEL', KEYS[1])", [`${config().REDIS_PREFIX}:human:${cookie}`], []);
+    expect((await stateOf(cookie, ip)).needsHumanCheck).toBe(true);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const sample = await send({ presetId: "D04", turnstile: TOKEN }, { cookie, ip });
+    expect(sample.status).toBe(200);
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes("siteverify"))).toHaveLength(0); // no wait on Cloudflare
+    const own = await send({ phone: "+1 555 0100 992", text: "We need a booking site for our gym.", turnstile: TOKEN }, { cookie, ip });
+    expect(own.status).toBe(200);
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes("siteverify"))).toHaveLength(1);
+    expect((await stateOf(cookie, ip)).needsHumanCheck).toBe(false);
   });
 
   it("a hand-made cookie (well formed, never issued) is a new visitor, so it can't skip the check", async () => {
     const ip = freshIp();
     const forged = "ab".repeat(16);
-    const r = await send({ presetId: "F01" }, { cookie: forged, ip });
+    const r = await send({ presetId: "D01" }, { cookie: forged, ip });
     expect(r.status).toBe(403);
     expect(await db().sandbox.findUnique({ where: { id: forged } })).toBeNull();
   });
@@ -102,7 +153,7 @@ describe("a new visitor on the public demo", () => {
   it("is refused when Cloudflare says no", async () => {
     useEnv({ TURNSTILE_SECRET_KEY: FAIL });
     try {
-      const r = await send({ presetId: "F01", turnstile: TOKEN }, { ip: freshIp() });
+      const r = await send({ presetId: "D01", turnstile: TOKEN }, { ip: freshIp() });
       expect(r.status).toBe(403);
     } finally { useEnv({ TURNSTILE_SECRET_KEY: PASS }); }
   });
@@ -111,7 +162,7 @@ describe("a new visitor on the public demo", () => {
 describe("limits per network", () => {
   it(`allows ${LIMITS["free-text"]} messages of the visitor's own an hour, then 429 while samples still go`, async () => {
     const ip = freshIp();
-    const first = await send({ presetId: "F01", turnstile: TOKEN }, { ip });
+    const first = await send({ presetId: "D01", turnstile: TOKEN }, { ip });
     const cookie = cookieOf(first)!;
     for (let i = 0; i < LIMITS["free-text"]; i++) {
       const r = await send({ phone: "+1 555 0100 900", text: `Hello number ${i}, we need a website.` }, { cookie, ip });
@@ -121,12 +172,12 @@ describe("limits per network", () => {
     expect(over.status).toBe(429);
     expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
     expect(((await over.json()) as { error: string }).error).toMatch(/messages of your own/);
-    expect((await send({ presetId: "F19" }, { cookie, ip })).status).toBe(200);
+    expect((await send({ presetId: "D04" }, { cookie, ip })).status).toBe(200);
   });
 
   it(`stops one network after ${LIMITS.network} actions an hour`, async () => {
     const ip = freshIp();
-    const cookie = cookieOf(await send({ presetId: "F01", turnstile: TOKEN }, { ip }))!;
+    const cookie = cookieOf(await send({ presetId: "D01", turnstile: TOKEN }, { ip }))!;
     const skip = () => demoSkipPost(new Request(`${BASE}/skip`, { method: "POST", body: "{}", headers: { "content-type": "application/json", "x-real-ip": ip, cookie: `${SANDBOX_COOKIE}=${cookie}` } }));
     for (let i = 1; i < LIMITS.network; i++) expect((await skip()).status, `action ${i + 1}`).toBe(200);
     expect((await skip()).status).toBe(429);
@@ -142,13 +193,13 @@ describe("the daily model budget", () => {
 
   it("once spent, free text is refused up front and the page turns it off; samples still work", async () => {
     const ip = freshIp();
-    const cookie = cookieOf(await send({ presetId: "F01", turnstile: TOKEN }, { ip }))!;
+    const cookie = cookieOf(await send({ presetId: "D01", turnstile: TOKEN }, { ip }))!;
     useEnv({ DAILY_LLM_CALLS: "0" });
     try {
       const r = await send({ phone: "+1 555 0100 901", text: "Need a booking system for my salon." }, { cookie, ip });
       expect(r.status).toBe(429);
       expect(((await r.json()) as { code: string }).code).toBe("budget");
-      expect((await send({ presetId: "F19" }, { cookie, ip })).status).toBe(200);
+      expect((await send({ presetId: "D04" }, { cookie, ip })).status).toBe(200);
     } finally { useEnv({ DAILY_LLM_CALLS: "300" }); }
   });
 
@@ -156,13 +207,15 @@ describe("the daily model budget", () => {
     const { PRESETS, byId, REPLY_TEXT } = await import("../src/demo-presets");
     for (const p of PRESETS) expect(recordingFor(byId.get(p.id)!.message.body), p.id).not.toBeNull();
     expect(recordingFor(REPLY_TEXT)).not.toBeNull();
+    // and each one carries how long the live model took, which the board shows as the Read time
+    for (const p of PRESETS) expect(recordingFor(byId.get(p.id)!.message.body)!.liveMs, p.id).toBeGreaterThan(0);
   });
 });
 
 describe("OUTBOUND=record", () => {
   it("a hot lead runs the whole pipeline without a single outside request", async () => {
     const ip = freshIp();
-    const r = await send({ presetId: "F01", turnstile: TOKEN }, { ip });
+    const r = await send({ presetId: "D01", turnstile: TOKEN }, { ip });
     const cookie = cookieOf(r)!;
     const { result } = (await r.json()) as { result: { messageId: string } };
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -181,6 +234,9 @@ describe("OUTBOUND=record", () => {
     expect(slack.every((o) => o.state === "sent" && o.providerId?.startsWith("recorded:"))).toBe(true);
     const f1 = await db().followup.findFirstOrThrow({ where: { contactId: contact.id, n: 1 } });
     expect(f1.state).toBe("scheduled"); // BullMQ in this test: the queued job sends it, nothing went out yet
+    expect(f1.approval).toBe("pending"); // a demo board starts on Require approval
+    expect(await sendFollowup(f1.id)).toMatchObject({ outcome: "awaiting-approval" });
+    await db().followup.update({ where: { id: f1.id }, data: { approval: "approved" } });
     expect(await sendFollowup(f1.id)).toMatchObject({ outcome: "sent" });
     const fo = await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `followup:${f1.id}` } });
     expect(fo.providerId).toMatch(/^recorded:/);
@@ -193,10 +249,10 @@ describe("recorded answers", () => {
     setDeps({ llm: new RecordedLlm({ extract: async () => { throw new Error("live model must not be called"); } }) });
     try {
       const ip = freshIp();
-      const first = await send({ presetId: "F19", turnstile: TOKEN }, { ip }); // Kenji: email only
+      const first = await send({ presetId: "D04", turnstile: TOKEN }, { ip }); // Demo user 2: email only
       const cookie = cookieOf(first)!;
       await runLead(((await first.json()) as { result: { messageId: string } }).result.messageId);
-      const second = await send({ presetId: "F01" }, { cookie, ip }); // Sara: WhatsApp, phone only
+      const second = await send({ presetId: "D01" }, { cookie, ip }); // Demo user 1: WhatsApp, phone only
       await runLead(((await second.json()) as { result: { messageId: string } }).result.messageId);
       const contacts = await db().contact.findMany({ where: { sandboxId: cookie } });
       expect(contacts).toHaveLength(2);
@@ -218,9 +274,9 @@ describe("recorded answers", () => {
 
   it("a recording keeps only identity details that are in the message text", async () => {
     const { ownIdentityOnly } = await import("../src/recorded");
-    const x = { ...answers.values().next().value!, name: "Sara Khan", email: "sara@x.example", phone: "+1 555 0100 101", company: "Bright Smile" };
+    const x = { ...answers.values().next().value!, name: "Demo user 1", email: "demo1@x.example", phone: "+1 555 0100 101", company: "Demo Clinic" };
     expect(ownIdentityOnly(x, "Thanks, let's talk.")).toMatchObject({ name: null, email: null, phone: null, company: null });
-    expect(ownIdentityOnly(x, "I'm Sara Khan of Bright Smile, sara@x.example, call 15550100101")).toMatchObject({ name: "Sara Khan", email: "sara@x.example", phone: "+1 555 0100 101", company: "Bright Smile" });
+    expect(ownIdentityOnly(x, "I'm Demo user 1 of Demo Clinic, demo1@x.example, call 15550100101")).toMatchObject({ name: "Demo user 1", email: "demo1@x.example", phone: "+1 555 0100 101", company: "Demo Clinic" });
   });
 });
 
@@ -232,9 +288,10 @@ describe("demo boards on QStash", () => {
       const t = await defaultTenant();
       const sandboxId = "cd".repeat(16);
       made.push(sandboxId);
-      await db().sandbox.upsert({ where: { id: sandboxId }, create: { id: sandboxId, tenantId: t.id }, update: {} });
+      // Auto-send: this checks what the queue does with a due follow-up, not approval.
+      await db().sandbox.upsert({ where: { id: sandboxId }, create: { id: sandboxId, tenantId: t.id, sendMode: "auto" }, update: { sendMode: "auto" } });
       const queued: unknown[] = [];
-      const f = (fixtures.leads as { id: string; message: { from: { name?: string; email?: string; phone?: string }; body: string } }[]).find((x) => x.id === "F19")!;
+      const f = (fixtures.leads as { id: string; message: { from: { name?: string; email?: string; phone?: string }; body: string } }[]).find((x) => x.id === "D04")!;
       const [res] = await intake([parseForm({ formId: `form-q-${crypto.randomUUID()}`, ...f.message.from, message: f.message.body })], { tenantId: t.id, sandboxId }, { enqueue: async (...a) => { queued.push(a); } });
       queued.length = 0;
       // QSTASH_URL points at a closed port: any job the pipeline tried to queue would make runLead throw.

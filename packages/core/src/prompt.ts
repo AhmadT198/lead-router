@@ -4,18 +4,51 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const PROMPT_VERSION = "extract-v1";
+export const PROMPT_VERSION = "extract-v3";
 export const PROMPT_TEMPLATE = readFileSync(fileURLToPath(new URL("../prompt/extract.md", import.meta.url)), "utf8");
 
-export const DEFAULT_SCORING_RULES = `The business is Pixel & Pine Studio, a small agency that builds websites, booking systems,
-chatbots and automations for small businesses. Default currency: USD.
-- Strong fit (raises the score): a clear project we build, a stated budget of $1,500 or more, a timeline within 3 months,
-  a named business.
-- Weak fit (lowers the score): no budget, vague need, hobby or personal projects, budgets under $500.
-- 75 or above means a sales rep should reply today.`;
+/** The rubric, one rule per line, as the demo shows and edits it. The first line says what the business is. */
+export const DEFAULT_SCORING_RULE_LIST: readonly string[] = [
+  "The business: Demo Studio, a small agency that builds websites, booking systems, chatbots and automations for small businesses. Default currency: USD.",
+  "Raises the score: a clear project we build.",
+  "Raises the score: a stated budget of $1,500 or more.",
+  "Raises the score: a timeline within 3 months.",
+  "Raises the score: a named business.",
+  "Lowers the score: no budget, or a vague need.",
+  "Lowers the score: a hobby or personal project.",
+  "Lowers the score: a budget under $500.",
+  "75 or above means a sales rep should reply today.",
+];
 
-export function systemPrompt(scoringRules: string = DEFAULT_SCORING_RULES): string {
-  return PROMPT_TEMPLATE.replace("{{SCORING_RULES}}", scoringRules.trim());
+/** How the model writes the three follow-ups (day 0, 2 and 5). */
+export const DEFAULT_WRITING_RULES: readonly string[] = [
+  "Day 0 thanks them for their message and says what happens next.",
+  "Day 2 checks in and offers a short call.",
+  "Day 5 is a last, polite note that leaves the door open.",
+  "At most 3 sentences each.",
+  "Write in the lead's language.",
+  "Never promise prices or dates.",
+  "Sign as Demo Studio.",
+];
+
+/** Limits on a rule list someone edits (the demo's visitors included). */
+export const RULES_MAX = 15;
+export const RULE_MAX_CHARS = 200;
+
+export const rulesText = (list: readonly string[]) => list.map((r) => `- ${r.trim()}`).join("\n");
+export const sameRules = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((r, i) => r.trim() === b[i]!.trim());
+
+export const DEFAULT_SCORING_RULES = rulesText(DEFAULT_SCORING_RULE_LIST);
+
+/**
+ * The rules one call runs under, as text. `custom` is set when they differ from the defaults: recorded answers
+ * were made under the defaults, so they must not be replayed then.
+ */
+export type PromptRules = { scoring: string; writing: string; custom?: boolean };
+export const DEFAULT_RULES: PromptRules = { scoring: DEFAULT_SCORING_RULES, writing: rulesText(DEFAULT_WRITING_RULES) };
+
+export function systemPrompt(rules: PromptRules = DEFAULT_RULES): string {
+  return PROMPT_TEMPLATE.replace("{{SCORING_RULES}}", rules.scoring.trim()).replace("{{WRITING_RULES}}", rules.writing.trim());
 }
 
 /** The user turn: the message, quoted and labelled as data. */

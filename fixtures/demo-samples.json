@@ -1,0 +1,256 @@
+{
+  "about": "The public demo's sample messages. Every name, company, email and phone is a placeholder: 'Demo user N' at 'Demo <business>', *.example domains, 555-01xx numbers. The 'extraction' is what the mock model returns in mock mode; recorded mode replays fixtures/recordings/extract.json. Bodies differ from fixtures/leads.json so the mock model never mixes the two up.",
+  "leads": [
+    {
+      "id": "D01",
+      "case": "demo: new lead, hot (the first sample)",
+      "message": {
+        "channel": "whatsapp",
+        "externalId": "wamid.D01",
+        "from": {
+          "name": "Demo user 1",
+          "phone": "15550100101"
+        },
+        "body": "Hello, our dental clinic needs a chatbot on its website. Budget is about $2k and we need it ASAP."
+      },
+      "extraction": {
+        "name": "Demo user 1",
+        "company": null,
+        "email": null,
+        "phone": "15550100101",
+        "need": "They need a website chatbot for their dental clinic.",
+        "budget": {
+          "amount": 2000,
+          "currency": "USD"
+        },
+        "timeline": "ASAP",
+        "urgency": "high",
+        "language": "en",
+        "score": 90,
+        "reason": "High score due to a clear project need, a stated budget of $2,000, an ASAP timeline, and a business context.",
+        "suggestedReply": "Hello! We would love to help your dental clinic set up a website chatbot. Let's discuss your requirements further—when would you be available for a quick chat? Best regards, Demo Studio",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "+15550100101",
+        "merged": false,
+        "tier": "hot"
+      }
+    },
+    {
+      "id": "D02",
+      "case": "demo: same person, second channel (form, same phone) -> merged",
+      "message": {
+        "channel": "form",
+        "externalId": "form-demo-D02",
+        "from": {
+          "name": "Demo user 1",
+          "email": "demo.user1@dental-clinic.example",
+          "phone": "+1 (555) 010-0101"
+        },
+        "body": "Following up on my WhatsApp message. We're Demo Dental Clinic, with 3 locations. The chatbot should book appointments and answer insurance questions."
+      },
+      "extraction": {
+        "name": "Demo user 1",
+        "company": "Demo Dental Clinic",
+        "email": "demo.user1@dental-clinic.example",
+        "phone": "+1 (555) 010-0101",
+        "need": "Build a chatbot that books appointments and answers insurance questions for three clinic locations.",
+        "budget": null,
+        "timeline": null,
+        "urgency": "medium",
+        "language": "en",
+        "score": 85,
+        "reason": "Strong fit due to a clear business need (chatbot for 3 locations), a named dental clinic, and direct follow-up on a previous inquiry.",
+        "suggestedReply": "Hi Demo user 1, thanks for reaching out! We'd love to help Demo Dental Clinic set up a booking and insurance chatbot across your 3 locations. Let's schedule a quick call this week to discuss the details. Best, Demo Studio",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "+15550100101",
+        "merged": true,
+        "mergedBy": "phone",
+        "tier": "hot"
+      }
+    },
+    {
+      "id": "D03",
+      "case": "demo: spam by WhatsApp",
+      "message": {
+        "channel": "whatsapp",
+        "externalId": "wamid.D03",
+        "from": {
+          "name": "Demo sender",
+          "phone": "15550100999"
+        },
+        "body": "Buy 10,000 real followers today for just $9!!! Limited offer, click bit.ly/fake-offer"
+      },
+      "extraction": {
+        "name": "Demo sender",
+        "company": null,
+        "email": null,
+        "phone": "15550100999",
+        "need": "Sell fake social media followers",
+        "budget": null,
+        "timeline": null,
+        "urgency": "low",
+        "language": "en",
+        "score": 0,
+        "reason": "This is an unsolicited spam offer for social media followers, not a legitimate inquiry.",
+        "suggestedReply": "No thank you.",
+        "isSpam": true
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": null,
+        "tier": "spam"
+      }
+    },
+    {
+      "id": "D04",
+      "case": "demo: new lead, hottest",
+      "message": {
+        "channel": "form",
+        "externalId": "form-demo-D04",
+        "from": {
+          "name": "Demo user 2",
+          "email": "demo.user2@law-firm.example"
+        },
+        "body": "We're Demo Law Firm and need client-intake automation connected to our CRM. Budget $12k, and we'd like to start in 2 weeks."
+      },
+      "extraction": {
+        "name": "Demo user 2",
+        "company": "Demo Law Firm",
+        "email": "demo.user2@law-firm.example",
+        "phone": null,
+        "need": "Client-intake automation connected to their CRM",
+        "budget": {
+          "amount": 12000,
+          "currency": "USD"
+        },
+        "timeline": "in 2 weeks",
+        "urgency": "high",
+        "language": "en",
+        "score": 95,
+        "reason": "Strong fit due to a clear project need, a healthy budget well above the threshold, a near-term timeline, and a business client.",
+        "suggestedReply": "Hi Demo user 2, thanks for reaching out to Demo Studio! We would love to help you build your client-intake automation and connect it to your CRM. Let's schedule a brief call to discuss your workflow and how we can get started in two weeks. Best regards, Demo Studio Team",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "demo.user2@law-firm.example",
+        "merged": false,
+        "tier": "hot"
+      }
+    },
+    {
+      "id": "D05",
+      "case": "demo: Spanish, hot",
+      "message": {
+        "channel": "form",
+        "externalId": "form-demo-D05",
+        "from": {
+          "name": "Demo user 3",
+          "email": "demo.user3@cafe.example"
+        },
+        "body": "Hola, somos Demo Café. Queremos un chatbot de WhatsApp para tomar pedidos. Presupuesto 1.500 USD, para el mes que viene."
+      },
+      "extraction": {
+        "name": "Demo user 3",
+        "company": "Demo Café",
+        "email": "demo.user3@cafe.example",
+        "phone": null,
+        "need": "Build a WhatsApp chatbot for taking orders",
+        "budget": {
+          "amount": 1500,
+          "currency": "USD"
+        },
+        "timeline": "el mes que viene",
+        "urgency": "medium",
+        "language": "es",
+        "score": 90,
+        "reason": "High fit due to a clear project need, a named business, a stated budget of 1500 USD, and a timeline for next month.",
+        "suggestedReply": "¡Hola! Qué gran iniciativa para Demo Café; un chatbot de WhatsApp para pedidos es perfecto para agilizar el servicio. Me encantaría conversar sobre los detalles de su proyecto la próxima semana. Saludos, Demo Studio.",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "demo.user3@cafe.example",
+        "merged": false,
+        "tier": "hot"
+      }
+    },
+    {
+      "id": "D06",
+      "case": "demo: new lead by email, hot (both the stand-in and the live model score it 90)",
+      "message": {
+        "channel": "email",
+        "externalId": "gmail-demo-D06",
+        "from": {
+          "name": "Demo user 4",
+          "email": "demo.user4@realty.example"
+        },
+        "body": "Hello, we're Demo Realty and need a lead-capture website for our real estate agency. Budget €5,000, launching next quarter."
+      },
+      "extraction": {
+        "name": "Demo user 4",
+        "company": "Demo Realty",
+        "email": "demo.user4@realty.example",
+        "phone": null,
+        "need": "Needs a lead-capture website for a real estate agency.",
+        "budget": {
+          "amount": 5000,
+          "currency": "EUR"
+        },
+        "timeline": "next quarter",
+        "urgency": "medium",
+        "language": "en",
+        "score": 90,
+        "reason": "High fit because they have a clear project, a solid budget of €5,000, a named business, and a defined timeline for next quarter.",
+        "suggestedReply": "Hello Demo Realty, thanks for reaching out! We would love to help you build your new lead-capture website for next quarter. Let's schedule a quick call to discuss your requirements in more detail. Best regards, Demo Studio",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "demo.user4@realty.example",
+        "merged": false,
+        "tier": "hot"
+      }
+    },
+    {
+      "id": "D07",
+      "case": "demo: almost nothing given -> cold",
+      "message": {
+        "channel": "email",
+        "externalId": "gmail-demo-D07",
+        "from": {
+          "name": "Demo user 5",
+          "email": "demo.user5@mailbox.example"
+        },
+        "body": "How much would a website cost?"
+      },
+      "extraction": {
+        "name": "Demo user 5",
+        "company": null,
+        "email": "demo.user5@mailbox.example",
+        "phone": null,
+        "need": "Wants to know the cost of a website",
+        "budget": null,
+        "timeline": null,
+        "urgency": "low",
+        "language": "en",
+        "score": 35,
+        "reason": "The lead asks about a core service (website) but gives no budget, timeline or business details, so it is a weak fit for now.",
+        "suggestedReply": "Hi Demo user 5, thanks for reaching out to Demo Studio! Website costs vary depending on your specific requirements and features. Could you tell us a bit more about your project so we can give you a better idea? Best regards, Demo Studio",
+        "isSpam": false
+      },
+      "expect": {
+        "duplicate": false,
+        "contact": "demo.user5@mailbox.example",
+        "merged": false,
+        "tier": "warm"
+      }
+    }
+  ]
+}

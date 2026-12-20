@@ -5,7 +5,7 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, generateText, tool, type LanguageModel } from "ai";
-import { LeadExtraction, systemPrompt, userPrompt, type InboundMessage, type Llm } from "@lr/core";
+import { LeadReply, systemPrompt, userPrompt, type InboundMessage, type LeadExtraction, type Llm, type PromptRules, type TokenUsage } from "@lr/core";
 
 export class ModelFailure extends Error {}
 export class AiUnavailable extends Error {
@@ -38,7 +38,7 @@ export function isServiceError(e: unknown): boolean {
 
 const recordLead = tool({
   description: "Record the lead read from the message. Every field is required; use null for anything not stated.",
-  inputSchema: LeadExtraction,
+  inputSchema: LeadReply,
 });
 
 export type ChainOptions = { keys: Keys; specs: string[]; timeoutMs?: number; beforeCall?: () => Promise<void> };
@@ -53,7 +53,7 @@ export function nullWords(x: LeadExtraction): LeadExtraction {
 
 export class ChainLlm implements Llm {
   constructor(private o: ChainOptions) {}
-  async extract(msg: InboundMessage, scoringRules: string): Promise<{ value: LeadExtraction; model: string }> {
+  async extract(msg: InboundMessage, rules: PromptRules): Promise<{ value: LeadExtraction; model: string; usage?: TokenUsage }> {
     const tried: { spec: string; why: string }[] = [];
     for (const spec of this.o.specs) {
       try {
@@ -61,12 +61,12 @@ export class ChainLlm implements Llm {
         const r = await generateText({
           model: model(spec, this.o.keys), temperature: 0, maxRetries: 0, abortSignal: AbortSignal.timeout(this.o.timeoutMs ?? 30_000),
           toolChoice: "required", tools: { record_lead: recordLead },
-          instructions: systemPrompt(scoringRules), prompt: userPrompt(msg),
+          instructions: systemPrompt(rules), prompt: userPrompt(msg),
         });
         const call = r.toolCalls.find((c) => c.toolName === "record_lead");
-        const parsed = call ? LeadExtraction.safeParse(call.input) : null;
+        const parsed = call ? LeadReply.safeParse(call.input) : null;
         if (!parsed?.success) throw new ModelFailure("no usable lead record");
-        return { value: nullWords(parsed.data), model: spec };
+        return { value: nullWords(parsed.data), model: spec, usage: { inputTokens: r.usage?.inputTokens, outputTokens: r.usage?.outputTokens } };
       } catch (e) {
         if (!isServiceError(e)) throw e;
         tried.push({ spec, why: String((e as Error).message ?? e).slice(0, 160) });

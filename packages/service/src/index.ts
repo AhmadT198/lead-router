@@ -21,3 +21,4 @@ export * from "./demo-api";
 export * from "./demo-presets";
 export * from "./admin-api";
 export * from "./admin-auth";
+export * from "./rules";

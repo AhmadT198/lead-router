@@ -1,12 +1,16 @@
 "use client";
-// The demo: the composer on the left, the visitor's board on the right. The board polls /api/demo/state every
-// 400 ms while something is in flight, then every 3 s, and not at all while the tab is hidden.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FastForward, RotateCcw } from "lucide-react";
-import type { Contact, DemoState, Message, Preset } from "./types";
-import { clockDay, STEPS } from "./format";
+// The demo: on the ink field, the composer (the inlets) beside the route, which follows the latest inquiry; below on
+// paper, the visitor's board. It polls /api/demo/state every 400 ms while something is in flight, then every 3 s, and
+// not at all while the tab is hidden.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Contact, DemoState, Followup, Message, Preset } from "./types";
+import { clockDay, finished, STEPS } from "./format";
 import { Composer, type SendBody, type SendOutcome } from "./Composer";
 import { ContactCard, Filtered, PendingCard } from "./Board";
+import { Route } from "./Route";
+import { Rules, type RulesBody } from "./Rules";
+import { Steps } from "./Steps";
+import { standInSteps, StandIns } from "./stand-ins";
 import { SITE_KEY, Turnstile } from "./Turnstile";
 
 const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -19,33 +23,24 @@ async function call<T>(path: string, body?: unknown): Promise<T & Failure> {
   const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return (await r.json()) as T & Failure;
 }
-const hours = (s: number) => (s < 5400 ? `${Math.max(1, Math.ceil(s / 60))} minutes` : `${Math.round(s / 3600)} hours`);
 
-/** How many steps of a message have finished, counted in pipeline order (a failed step counts: it's shown). */
-const finished = (m: Message) => {
-  let n = 0;
-  for (const { step } of STEPS) {
-    const s = m.steps.find((x) => x.step === step);
-    if (!s || s.state === "pending" || s.state === "running") break;
-    n++;
-    if (s.state === "failed") break;
-  }
-  return n;
-};
 
 export function Demo({ presets }: { presets: Preset[] }) {
   const [state, setState] = useState<DemoState | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [leftTab, setLeftTab] = useState<"send" | "rules">("send");
   const [notice, setNotice] = useState("");
   const [shown, setShown] = useState<Record<string, number>>({});
   const first = useRef(true);
   const active = useRef(0); // keep polling fast for a moment after an action, before the worker has picked it up
+  const wake = useRef<() => void>(() => undefined); // poll now, instead of after the idle wait already under way
   // The bot check (public deploy, first action only): its token rides along until the server has made the board.
   const token = useRef<string | null>(null);
   const [checkKey, setCheckKey] = useState(0);
   const [checkProblem, setCheckProblem] = useState("");
-  const onToken = useCallback((t: string | null) => { token.current = t; if (t) setCheckProblem(""); }, []);
+  const [hasToken, setHasToken] = useState(false); // mirrors `token` so the composer can open once the check passes
+  const onToken = useCallback((t: string | null) => { token.current = t; setHasToken(!!t); if (t) setCheckProblem(""); }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,9 +66,10 @@ export function Demo({ presets }: { presets: Preset[] }) {
       t = setTimeout(tick, fast ? FAST : SLOW);
     };
     void tick();
-    const wake = () => { if (!document.hidden) { clearTimeout(t); void tick(); } };
-    document.addEventListener("visibilitychange", wake);
-    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", wake); };
+    const now = () => { if (!document.hidden) { clearTimeout(t); void tick(); } };
+    wake.current = now;
+    document.addEventListener("visibilitychange", now);
+    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", now); };
   }, [refresh]);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -97,26 +93,42 @@ export function Demo({ presets }: { presets: Preset[] }) {
     return () => clearInterval(t);
   }, []);
 
-  const soon = () => { active.current = Date.now() + 4000; };
+  // Poll fast for a while, starting now: the idle timer may have up to 3 s left, which froze the page after a send.
+  const soon = () => { active.current = Date.now() + 4000; wake.current(); };
 
   /** A POST, with the bot-check token while this visitor has no board yet. Waits briefly for the token to arrive. */
   async function post<T>(path: string, body: object): Promise<T & Failure> {
-    const needs = stateRef.current?.needsHumanCheck && SITE_KEY;
-    if (needs) for (let i = 0; i < 50 && !token.current; i++) await new Promise((r) => setTimeout(r, 100));
+    // Only a new board, or a message of your own, needs the bot check: never make a sample, a skip or a reply wait.
+    const st = stateRef.current;
+    // A sample under the board's own rules goes to the live AI too, so it needs the check like a message of your own.
+    const ownRules = !!st?.rules && !(st.rules.scoringDefault && st.rules.writingDefault);
+    const ownMessage = path === "/api/demo/send" && (!(body as { presetId?: string }).presetId || ownRules);
+    // Before the first state load we can't tell whether this visitor has a board yet, so a press that fast carries the
+    // token too (sending none made a new visitor's first sample fail the check).
+    const needs = !!SITE_KEY && (st ? st.needsHumanCheck && (!st.hasBoard || ownMessage) : true);
+    if (needs && !token.current) { // say why nothing happens yet, rather than stall in silence
+      setNotice("Waiting for Cloudflare's bot check…");
+      for (let i = 0; i < 50 && !token.current; i++) await new Promise((r) => setTimeout(r, 100));
+      setNotice("");
+    }
     const r = await call<T>(path, needs ? { ...body, turnstile: token.current } : body);
-    if (needs) { token.current = null; if (r.code === "turnstile") setCheckKey((k) => k + 1); } // a token works once
+    if (needs) { token.current = null; setHasToken(false); if (r.code === "turnstile") setCheckKey((k) => k + 1); } // a token works once
     return r;
   }
-  const shownOf = (m: Message) => shown[m.id] ?? 0;
+  // The route's inquiry: the board shows no more of it than the route's ball has reached.
+  const [routeAt, setRouteAt] = useState<{ id: string; n: number } | null>(null);
+  const onRevealed = useCallback((id: string, n: number) => setRouteAt({ id, n }), []);
+  const shownOf = (m: Message) => Math.min(shown[m.id] ?? 0, routeAt?.id === m.id ? routeAt.n : Infinity);
 
   async function onSend(b: SendBody): Promise<SendOutcome> {
     const r = await post<{ ok: boolean; result?: { status: "queued" | "duplicate" }; error?: string; field?: string }>("/api/demo/send", b);
     soon();
+    if (r.ok) setNotice(""); // an old notice ("Board cleared…") no longer describes the board
     void refresh();
-    // On a phone the board is below the composer: bring it into view so the steps can be seen arriving.
+    // On a phone the route is below the composer: bring it into view so the stations can be seen lighting up.
     if (r.ok && r.result?.status === "queued" && window.matchMedia("(max-width: 1023px)").matches) {
       const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document.getElementById("board-h")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+      document.getElementById("route-h")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
     }
     return { ok: r.ok, status: r.result?.status, error: r.error, field: r.field };
   }
@@ -128,81 +140,179 @@ export function Demo({ presets }: { presets: Preset[] }) {
     finally { setBusy(false); }
   }
 
-  const skip = () => act(
-    () => post<{ followups: { outcome: string }[] }>("/api/demo/skip", {}),
+  // `next`: to the next follow-up's due time (the day-5 one is three days after day 2), else two days.
+  const skip = (to?: { next: number; contactId: string }) => act(
+    () => post<{ followups: { outcome: string }[] }>("/api/demo/skip", to ? { to: "next", contactId: to.contactId } : {}),
     (r) => {
       const sent = r.followups.filter((f) => f.outcome === "sent").length;
       const stopped = r.followups.filter((f) => f.outcome === "stopped").length;
-      return `Two days later: ${sent} follow-up${sent === 1 ? "" : "s"} sent${stopped ? `, ${stopped} stopped because the lead replied` : ""}.`;
+      // Due but not approved: the sender leaves them alone, so count them on the board as it was before the skip.
+      const st = stateRef.current;
+      const now = new Date(st?.now ?? Date.now()).getTime() + (to ? 0 : 2 * (st?.unitSeconds ?? 0) * 1000);
+      const held = (st?.contacts ?? []).flatMap((c) => (c.repliedAt ? c.followups.filter((f) => f.n === 1) : c.followups))
+        .filter((f) => f.state === "scheduled" && f.approval === "pending" && new Date(f.dueAt).getTime() <= now).length;
+      return `${to ? `Day ${to.next}` : "Two days later"}: ${sent} follow-up${sent === 1 ? "" : "s"} sent${stopped ? `, ${stopped} stopped because the lead replied` : ""}${
+        held ? `, ${held} waiting for your approval below` : ""}.`;
     },
   );
+
   const reply = (c: Contact) => act(
     () => post<{ channel?: string; error?: string }>("/api/demo/reply", { contactId: c.id }),
     (r) => (r.error ? r.error : `${c.name ?? "The lead"} replied by ${r.channel === "whatsapp" ? "WhatsApp" : "email"}. Their remaining follow-ups will stop.`),
   );
+  const DAY = ["day 0", "day 2", "day 5"];
+  const decide = (c: Contact, f: Followup, action: "approve" | "edit" | "reject", text?: string) => act(
+    () => post<{ outcome?: string }>("/api/demo/followup", { id: f.id, action, ...(text !== undefined && { text }) }),
+    (r) => {
+      const what = `${c.name ?? "The lead"}'s ${DAY[f.n - 1] ?? "follow-up"} message`;
+      if (action === "reject") return `${what} won't be sent.`;
+      if (action === "edit") return `${what} is saved.`;
+      return r.outcome === "sent" ? `${what} is approved and sent.` : `${what} is approved: it goes out on its day.`;
+    },
+  );
+  async function saveRules(b: RulesBody): Promise<{ ok: boolean; message: string }> {
+    setBusy(true);
+    try {
+      const r = await post<{ released?: number }>("/api/demo/rules", b);
+      soon();
+      await refresh();
+      if (r.ok === false) return { ok: false, message: r.error ?? "That didn't save." };
+      if (b.sendMode === "auto") return { ok: true, message: r.released ? `Auto-send is on. ${r.released} follow-up${r.released === 1 ? " that was" : "s that were"} waiting and due went out.` : "Auto-send is on." };
+      if (b.sendMode === "approval") return { ok: true, message: "Require approval is on for follow-ups drafted from now on." };
+      return { ok: true, message: "Rules saved. The next lead you send is read by them." };
+    } catch {
+      return { ok: false, message: "That didn't save. Check that the web app is running, then try again." };
+    } finally { setBusy(false); }
+  }
   const reset = () => act(
     () => post("/api/demo/reset", {}),
-    () => { setShown({}); return "Board cleared."; },
+    () => { setShown({}); return "Board cleared. Send a sample to start again."; },
   );
 
   const s = state;
+  const standIns = useMemo(() => standInSteps(s), [s?.recordOnly, s?.mocked.join()]);
   const empty = s && !s.contacts.length && !s.pending.length && !s.filtered.length;
+  const ready = (s?.contacts ?? []).filter((c) => c.messages.some((m) => shownOf(m) >= 2));
+  const waiting = (s?.contacts ?? []).filter((c) => !ready.includes(c));
+  const early = (s?.filtered ?? []).filter((m) => shownOf(m) < 1);
   const days = s ? Math.round(s.offsetMs / 86_400_000 / (s.unitSeconds / 86_400)) : 0;
+  // The route follows the latest inquiry, wherever it sits now (in flight, on a contact, or filtered as spam).
+  const everything = s ? [...s.pending, ...s.contacts.flatMap((c) => c.messages), ...s.filtered] : [];
+  const latest = everything.reduce<Message | null>((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null);
+  const latestContact = latest && s ? s.contacts.find((c) => c.messages.some((x) => x.id === latest.id)) ?? null : null;
+  // Step 3 replies as the latest contact who hasn't replied yet (else the latest one).
+  const byRecent = s ? [...s.contacts].sort((a, b) => b.lastInboundAt.localeCompare(a.lastInboundAt)) : [];
+  const replyTo = byRecent.find((c) => !c.repliedAt) ?? byRecent[0] ?? null;
+  // The next follow-up day for the lead the tracker would reply as (null once they replied or none is left).
+  // Days already due don't count: on Require approval a due day 0 waits for its Approve, and skipping can't send it.
+  const nowMs = s ? Date.parse(s.now) : 0;
+  const nextFollowup = replyTo && !replyTo.repliedAt ? replyTo.followups.filter((x) => x.state === "scheduled" && Date.parse(x.dueAt) > nowMs).sort((a, b) => a.n - b.n)[0] : undefined;
+  // The tracker's steps are this lead's own, so a second lead starts from step 2 instead of inheriting the first's.
+  const focus = replyTo;
+  const focusDay0 = focus?.followups.find((f) => f.n === 1);
+  const nextUp = nextFollowup ? ([0, 2, 5][nextFollowup.n - 1] ?? null) : null;
+  const ownRules = !!s?.rules && !(s.rules.scoringDefault && s.rules.writingDefault);
+  // Rules only change what the live AI does: with the stand-in, or no model at all, editing them would change nothing.
+  const rulesLocked = s?.freeTextCode === "mock" ? "These rules steer the live AI, and this setup runs a rule-based stand-in instead, so they can't change anything here. The sending switch below still works."
+    : s?.freeTextCode === "no-model" ? "These rules steer the live AI, and no AI model is set up here, so they can't change anything. The sending switch below still works." : "";
+  const approval = s?.rules.sendMode === "approval";
+  // The day-0 message the tracker asks to approve: the lead it would reply as, if theirs is still waiting.
+  const toApprove = approval && focus && focusDay0?.state === "scheduled" && focusDay0.approval === "pending" && focus.messages.some((m) => shownOf(m) >= 5) ? { c: focus, f: focusDay0 } : undefined; // once its card shows the follow-ups
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-8">
-      <div className="lg:sticky lg:top-6 lg:self-start">
-        <Composer presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend}
-          freeTextOff={s && !s.freeText ? `Today's AI budget for the demo is used up, so messages of your own are off for the next ${hours(s.budget?.resetsInS ?? 0)}. The sample messages still work: they replay answers recorded from the live model.` : ""} />
-        {s?.needsHumanCheck && <div className="mt-3"><Turnstile key={checkKey} onToken={onToken} onProblem={setCheckProblem} /></div>}
-        {checkProblem && <p role="alert" className="mt-2 text-sm text-danger">{checkProblem}</p>}
-      </div>
+    <StandIns.Provider value={standIns}>
+    <>
+      <section id="demo" aria-labelledby="demo-h" className="ink scroll-mt-4 pb-10">
+        <div className="wrap">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 sm:pt-6">
+            <h2 id="demo-h" className="display text-[1.5rem] sm:text-[1.75rem]">Try the demo</h2>
+            <span className="chip border border-amber text-on-ink">{s?.recordOnly ? "Demo data · nothing real is sent" : "Demo data · sample leads only"}</span>
+          </div>
+          <p className="mt-1 max-w-[62ch] text-muted">Send a sample lead and watch it run through six steps. Takes about a minute.</p>
+          <Steps state={{ sent: everything.length > 0, approved: !!focusDay0 && focusDay0.approval !== "pending", skipped: !!focus?.followups.some((f) => f.n === 2 && Date.parse(f.dueAt) <= nowMs), replied: !!focus?.repliedAt }}
+            canReset={everything.length > 0 || ownRules || s?.rules.sendMode === "auto"}
+            approval={approval} approveName={toApprove?.c.name ?? null} onApprove={() => toApprove?.f && decide(toApprove.c, toApprove.f, "approve")}
+            replyName={replyTo?.name ?? null}
+            waiting={!!focus && !focus.repliedAt && focus.followups.some((f) => f.state === "scheduled")}
+            stoppedByReply={!!focus?.repliedAt && focus.followups.some((f) => f.state !== "sent")} busy={busy} nextDay={nextUp} onSkip={() => skip()} onSkipNext={() => nextUp !== null && replyTo && skip({ next: nextUp, contactId: replyTo.id })} onReply={() => replyTo && reply(replyTo)} onReset={reset} />
+        </div>
+        <div className="wrap mt-4 grid gap-x-12 sm:mt-6 gap-y-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+          <div>
+            <div role="tablist" aria-label="Left panel" className="mb-4 flex gap-6 border-b border-line">
+              {([["send", "Send a lead"], ["rules", "Rules"]] as const).map(([k, label]) => (
+                <button
+                  key={k} type="button" role="tab" id={`left-tab-${k}`} aria-selected={leftTab === k} aria-controls={`left-panel-${k}`} tabIndex={leftTab === k ? 0 : -1}
+                  onClick={() => setLeftTab(k)}
+                  onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const n = k === "send" ? "rules" : "send"; setLeftTab(n); document.getElementById(`left-tab-${n}`)?.focus(); } }}
+                  className={`-mb-px min-h-[44px] border-b-2 text-[0.9375rem] font-semibold transition-colors ${leftTab === k ? "border-amber text-on-ink" : "border-transparent text-muted hover:text-on-ink"}`}
+                >
+                  {label}
+                  {k === "rules" && ownRules && <span className="ml-1.5 text-xs font-normal text-amber">your own</span>}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" id="left-panel-send" aria-labelledby="left-tab-send" hidden={leftTab !== "send"}>
+            {ownRules && (
+              <p className="mb-3 text-sm text-muted">
+                Your own rules are on: samples are read by the live AI.{" "}
+                <button type="button" className="font-semibold text-accent underline" onClick={() => setLeftTab("rules")}>See the rules</button>
+              </p>
+            )}
+            <Composer presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend}
+              freeTextOff={!s ? "" : s.freeTextCode === "turnstile" ? (hasToken ? "" : s.freeTextWhy) /* the check's own problem, if any, shows under the widget */ : s.freeText ? "" : s.freeTextWhy} />
+            </div>
+            <div role="tabpanel" id="left-panel-rules" aria-labelledby="left-tab-rules" hidden={leftTab !== "rules"}>
+              {s && <Rules rules={s.rules} busy={busy} onSave={saveRules} locked={rulesLocked} />}
+            </div>
+            {s?.needsHumanCheck && <div className="mt-3"><Turnstile key={checkKey} onToken={onToken} onProblem={setCheckProblem} /></div>}
+            {checkProblem && <p role="alert" className="mt-2 text-sm text-danger">{checkProblem}</p>}
+          </div>
+          <div className="min-w-0 lg:border-l lg:border-line lg:pl-12">
+            <Route m={latest} contact={latestContact} live={(s?.inFlight ?? 0) > 0} onRevealed={onRevealed} />
+          </div>
+        </div>
+      </section>
 
-      <section aria-labelledby="board-h" className="min-w-0">
+      <section aria-labelledby="board-h" className="wrap min-w-0 pt-10 pb-16">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="board-h" className="text-lg font-semibold">Your leads</h2>
-            <p className="tabular mt-0.5 text-sm text-muted">
-              Demo clock: {s ? clockDay(s.now) : "…"}{days > 0 ? ` (${days} days ahead)` : ""}
+            <h2 id="board-h" className="display text-[1.75rem]">Your leads</h2>
+            <p className="mt-1 text-sm text-muted">
+              Demo clock <span className="num text-text">{s ? clockDay(s.now) : "…"}</span>{days > 0 ? ` (${days} days ahead)` : ""}
             </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={skip} disabled={busy || !s || empty === true}>
-              <FastForward size={16} aria-hidden /> Skip ahead 2 days
-            </button>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={reset} disabled={busy || !s || empty === true}>
-              <RotateCcw size={16} aria-hidden /> Clear board
-            </button>
           </div>
         </div>
 
         {s && s.mocked.length > 0 && (
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-3 max-w-[75ch] text-sm text-muted">
             In this build {listOf(s.mocked)} {s.mocked.length === 1 ? "is a" : "are a"} local mock server that answers like the real {s.mocked.length === 1 ? "one" : "ones"}.
           </p>
         )}
         {s?.recordOnly && (
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-3 max-w-[75ch] text-sm text-muted">
             Nothing you send here leaves the app. The HubSpot contact, the Slack alert, the sheet row and the follow-ups are kept as records on your board, not sent.
             {s.aiMode === "recorded" && <> Sample messages replay what Gemini answered when they were recorded; your own messages go to the live model{s.budget ? ` (${s.budget.left} of ${s.budget.limit} left today)` : ""}.</>}
           </p>
         )}
-        <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-sm text-accent-text">{notice}</p>
-        {loadError && <p role="alert" className="mt-2 text-sm text-danger">Can't reach the server. The board will update when it's back.</p>}
+        <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-sm font-semibold text-accent-text">{notice}</p>
+        {loadError && <p role="alert" className="mt-2 text-sm text-danger">Can&apos;t reach the server. The board will update when it&apos;s back.</p>}
 
         <div className="mt-3 space-y-4">
           {!s && <div className="card h-40 animate-pulse bg-surface-2" aria-hidden />}
           {empty && (
-            <div className="card p-6 text-sm text-muted">
-              <p className="font-medium text-text">No leads yet.</p>
-              <p className="mt-1">Load a sample message on the left and send it. Each step of the pipeline shows up here as the worker finishes it, with how long it took.</p>
+            <div className="py-2 text-sm text-muted">
+              <p className="font-semibold text-text">No leads yet.</p>
+              <p className="mt-1">Send a sample above. Each person who writes in gets one card here.</p>
             </div>
           )}
-          {s?.pending.map((m) => <PendingCard key={m.id} m={m} shown={shownOf(m)} />)}
-          {s?.contacts.map((c) => <ContactCard key={c.id} c={c} now={s.now} shown={shownOf} onReply={reply} busy={busy} recordOnly={s.recordOnly} />)}
-          {s && <Filtered list={s.filtered} />}
+          {/* A contact's card appears once the ball reaches Match (where the contact is made); spam once Read has
+              said so. Until then the message shows as being processed. */}
+          {[...(s?.pending ?? []), ...waiting.flatMap((c) => c.messages), ...early].map((m) => <PendingCard key={m.id} m={m} shown={shownOf(m)} />)}
+          {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} onDecide={decide} busy={busy} recordOnly={s.recordOnly} sendMode={s.rules.sendMode} />)}
+          {s && <Filtered list={s.filtered.filter((m) => shownOf(m) >= 1)} />}
         </div>
       </section>
-    </div>
+    </>
+    </StandIns.Provider>
   );
 }

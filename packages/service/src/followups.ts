@@ -27,6 +27,8 @@ async function sendIt(followupId: string): Promise<FollowupResult> {
     await db().followup.update({ where: { id: f.id }, data: { state: "stopped", stoppedReason: "lead replied" } });
     return { followupId, outcome: "stopped" };
   }
+  // Require approval: a due follow-up nobody approved yet waits. Approving it sends it then (approveFollowup).
+  if (f.approval !== "approved") return { followupId, outcome: "awaiting-approval" };
   const to = f.channel === "whatsapp" ? { phone: f.recipient, email: null } : { email: f.recipient, phone: null };
   if (!realSendAllowed(f.recipient)) {
     await db().followup.update({ where: { id: f.id }, data: { state: "stopped", stoppedReason: "recipient not on FOLLOWUP_REAL_ALLOWLIST; not sent" } });
@@ -53,7 +55,11 @@ export function realSendAllowed(recipient: string | null): boolean {
  */
 export async function runDueFollowups(o: { sandboxId?: string; now: Date; limit?: number }) {
   const due = await db().followup.findMany({
-    where: { state: "scheduled", dueAt: { lte: o.now }, ...(o.sandboxId !== undefined ? { sandboxId: o.sandboxId } : {}) },
+    where: {
+      state: "scheduled", dueAt: { lte: o.now }, ...(o.sandboxId !== undefined ? { sandboxId: o.sandboxId } : {}),
+      // Unapproved ones are left alone (they'd fill every batch while they wait), except to stop them after a reply.
+      OR: [{ approval: "approved" }, { contact: { repliedAt: { not: null } }, n: { gt: 1 } }],
+    },
     orderBy: [{ dueAt: "asc" }, { n: "asc" }],
     take: o.limit ?? 200,
     select: { id: true },
@@ -64,4 +70,40 @@ export async function runDueFollowups(o: { sandboxId?: string; now: Date; limit?
     try { out.push(await sendFollowup(f.id)); } catch (e) { out.push({ followupId: f.id, outcome: `error: ${(e as Error).message}` }); }
   }
   return out;
+}
+
+export type ApprovalAction = { action: "approve" | "edit" | "reject"; text?: string };
+
+/**
+ * A person's decision on one follow-up of a board: approve (optionally with edited text), edit the text of one that
+ * is already approved (Auto-send), or reject it. An approved follow-up that is already due goes out now.
+ * Returns null when there is no such follow-up on the board or it already went out or stopped.
+ */
+export async function decideFollowup(sandboxId: string, id: string, a: ApprovalAction, now: Date): Promise<FollowupResult | { outcome: "saved" } | null> {
+  const f = await db().followup.findFirst({ where: { id, sandboxId, state: "scheduled" } });
+  if (!f) return null;
+  const edited = a.text !== undefined && a.text.trim() !== f.text ? { text: a.text.trim(), originalText: f.originalText ?? f.text } : {};
+  if (a.action === "reject") {
+    const r = await db().followup.updateMany({ where: { id, state: "scheduled" }, data: { state: "stopped", approval: "rejected", stoppedReason: f.approval === "approved" ? "cancelled by you" : "rejected by you" } });
+    return r.count ? { followupId: id, outcome: "rejected" } : null;
+  }
+  if (a.action === "edit") {
+    await db().followup.updateMany({ where: { id, state: "scheduled" }, data: edited });
+    return { outcome: "saved" };
+  }
+  if (f.approval === "approved") { // already approved (Auto-send, or approved before): only the text can change
+    await db().followup.updateMany({ where: { id, state: "scheduled" }, data: edited });
+    return { followupId: id, outcome: "approved" };
+  }
+  // Only the request that moves it from pending to approved sends it: two approvals at once must not both send.
+  const r = await db().followup.updateMany({ where: { id, state: "scheduled", approval: "pending" }, data: { ...edited, approval: "approved", approvedAt: now } });
+  if (!r.count) return { followupId: id, outcome: "approved" };
+  if (f.dueAt.getTime() <= now.getTime()) return sendFollowup(id);
+  return { followupId: id, outcome: "approved" };
+}
+
+/** Switching a board to Auto-send approves what was waiting, and sends what is already due. */
+export async function approveAllWaiting(sandboxId: string, now: Date) {
+  await db().followup.updateMany({ where: { sandboxId, state: "scheduled", approval: "pending" }, data: { approval: "approved", approvedAt: now } });
+  return runDueFollowups({ sandboxId, now });
 }

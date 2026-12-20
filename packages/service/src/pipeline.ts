@@ -11,6 +11,7 @@ import { offsetMs } from "./clock";
 import { config } from "./config";
 import { getDeps, outbound } from "./deps";
 import { sendFollowup } from "./followups";
+import { promptRulesFor, sendModeFor } from "./rules";
 import { sendOnce } from "./outbox";
 import { queue } from "./queue";
 import { contextFrom, currentTraceparent, metrics, withSpan } from "./telemetry";
@@ -75,12 +76,13 @@ async function processMessage(msg: MessageRow): Promise<RunResult> {
   const wire = toInbound(msg);
 
   await step(id, "extract", async () => {
-    const { value, model } = await getDeps().llm.extract(wire, tenant.scoringRules);
+    const { value, model, liveMs } = await getDeps().llm.extract(wire, await promptRulesFor(tenant, msg.sandboxId));
     const tier = tierOf(value);
     metrics.llmCalls.inc({ model });
     metrics.llmCost.inc(0); // the free tiers and the mock cost nothing; the counter is here so paid models can add to it
     await db().lead.update({ where: { id }, data: { extracted: value as object, score: value.score, tier, reason: value.reason, suggestedReply: value.suggestedReply, model } });
-    return { model, score: value.score, tier };
+    // liveMs: a replayed answer arrives at once, so the board shows how long the model took when it was recorded.
+    return { model, score: value.score, tier, ...(liveMs != null && { liveMs }) };
   });
 
   const loaded = async () => db().lead.findUniqueOrThrow({ where: { id }, include: { contact: true } });
@@ -215,10 +217,13 @@ async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtra
   const createdAt = c.createdAt.getTime() + off;
   // Reply where they wrote: WhatsApp to their number, otherwise email.
   const whatsapp = msg.channel === "whatsapp" && !!who.phone;
+  const mode = await sendModeFor(l.sandboxId);
   const rows = FOLLOWUP_DAYS.map((d, i) => ({
     tenantId: l.tenantId, sandboxId: l.sandboxId, contactId: c.id, n: i + 1, dueAt: new Date(createdAt + d * unitMs),
-    text: followupText(i + 1, { displayName: who.displayName, need: x.need, suggestedReply: x.suggestedReply }),
+    text: followupText(i + 1, { displayName: who.displayName, need: x.need, suggestedReply: x.suggestedReply, followups: x.followups }),
     channel: msg.channel, recipient: whatsapp ? who.phone : who.email,
+    // Require approval: each waits for a person; Auto-send: approved as drafted.
+    approval: mode === "approval" ? ("pending" as const) : ("approved" as const),
   }));
   await db().followup.createMany({ data: rows, skipDuplicates: true });
   const made = await db().followup.findMany({ where: { contactId: c.id }, select: { id: true, dueAt: true } });

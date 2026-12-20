@@ -1,8 +1,9 @@
 "use client";
-// Where the visitor plays the lead: pick a channel, load a sample message or write one, send it. Each composed
-// message has one id (made here), so a double-click or "Deliver it again" is the same message, and intake ignores it.
+// Where the visitor plays the lead: pick an inlet (channel), pick a sample message or write one, send it. A sample is
+// picked from the start, so a first visit is one press. Each composed message has one id (made here), so a
+// double-click or "Deliver it again" is the same message, and intake ignores it.
 import { useId, useRef, useState } from "react";
-import { Mail, MessageCircle, PanelTop, Send } from "lucide-react";
+import { Lock, Mail, MessageCircle, PanelTop, PenLine, Send } from "lucide-react";
 import type { Channel, Preset } from "./types";
 import { CHANNEL_NAME } from "./format";
 
@@ -11,7 +12,7 @@ const EMPTY: Fields = { name: "", email: "", phone: "", text: "" };
 const TABS: { channel: Channel; icon: typeof Mail }[] = [
   { channel: "whatsapp", icon: MessageCircle }, { channel: "form", icon: PanelTop }, { channel: "email", icon: Mail },
 ];
-const SEND_LABEL: Record<Channel, string> = { whatsapp: "Send WhatsApp message", form: "Submit the form", email: "Send the email" };
+const SEND_LABEL: Record<Channel, string> = { whatsapp: "Send demo WhatsApp message", form: "Submit the demo form", email: "Send the demo email" };
 export type SendBody = { submissionId: string; channel: Channel; presetId?: string } & Partial<Fields>;
 export type SendOutcome = { ok: boolean; status?: "queued" | "duplicate"; error?: string; field?: string };
 
@@ -20,24 +21,27 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
   /** Why the visitor's own text can't be sent right now (the day's model budget is spent); empty when it can. */
   freeTextOff?: string;
 }) {
+  const firstOf = (c: Channel) => presets.find((p) => p.channel === c)?.id ?? null;
   const [channel, setChannel] = useState<Channel>("whatsapp");
   const [fields, setFields] = useState<Fields>(EMPTY);
-  const [presetId, setPresetId] = useState<string | null>(null);
+  const [presetId, setPresetId] = useState<string | null>(() => firstOf("whatsapp"));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
   const [last, setLast] = useState<{ body: SendBody; note: string } | null>(null);
   const submission = useRef(crypto.randomUUID());
   const id = useId();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const preset = presets.find((p) => p.id === presetId) ?? null;
 
-  const choose = (c: Channel) => { setChannel(c); setPresetId(null); setFields(EMPTY); setError(null); submission.current = crypto.randomUUID(); };
-  const load = (p: Preset) => {
-    setPresetId(p.id);
-    setFields({ name: p.from.name ?? "", email: p.from.email ?? "", phone: p.from.phone ?? "", text: p.body });
-    setError(null);
-    submission.current = crypto.randomUUID();
+  const fresh = () => { setError(null); submission.current = crypto.randomUUID(); };
+  const choose = (c: Channel) => { setChannel(c); setPresetId(firstOf(c)); setFields(EMPTY); fresh(); };
+  const pick = (p: Preset) => { setPresetId(p.id); fresh(); };
+  const writeOwn = (from?: Preset) => {
+    setPresetId(null);
+    setFields(from ? { name: from.from.name ?? "", email: from.from.email ?? "", phone: from.from.phone ?? "", text: from.body } : EMPTY);
+    fresh();
   };
-  const edit = (k: keyof Fields, v: string) => { setFields((f) => ({ ...f, [k]: v })); setPresetId(null); };
+  const edit = (k: keyof Fields, v: string) => setFields((f) => ({ ...f, [k]: v }));
 
   async function send(body: SendBody, again: boolean) {
     setSending(true);
@@ -47,7 +51,7 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
     if (!r.ok) { setError({ field: r.field, text: r.error ?? "That didn't go through." }); return; }
     const note = r.status === "duplicate"
       ? "Ignored: this message id was already received. Nothing new was queued."
-      : again ? "Queued." : "Received and queued. Watch the board.";
+      : again ? "Queued." : "Received and queued. Watch the route.";
     setLast({ body, note });
     if (!again) submission.current = crypto.randomUUID(); // the next message is a new one
   }
@@ -70,20 +74,27 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
 
   const err = (f: string) => (error?.field === f ? `${id}-err` : undefined);
   const samples = presets.filter((p) => p.channel === channel);
+  const ticket = (on: boolean) =>
+    `flex min-h-[44px] w-full items-center justify-between gap-3 rounded-control border px-3 py-1.5 text-left text-sm transition-colors ${
+      on ? "border-amber bg-surface text-on-ink" : "border-line text-muted hover:border-line-strong hover:text-on-ink"
+    }`;
 
   return (
-    <section aria-labelledby={`${id}-h`} className="card p-4 sm:p-5">
-      <h2 id={`${id}-h`} className="text-lg font-semibold">Send an inquiry</h2>
-      <p className="mt-1 text-sm text-muted">You are the lead. Pick how you get in touch.</p>
+    <section aria-labelledby={`${id}-h`} className="min-w-0">
+      {/* On a phone the "Send a lead" tab above already says this: kept for screen readers, hidden to save the room. */}
+      <div className="flex items-baseline justify-between gap-3 max-sm:sr-only">
+        <h3 id={`${id}-h`} className="display text-xl">Pick a sample lead</h3>
+        <p className="text-sm text-muted">You play the lead.</p>
+      </div>
 
-      <div role="tablist" aria-label="Channel" className="mt-4 grid grid-cols-3 gap-1 rounded-control bg-surface-2 p-1">
+      <div role="tablist" aria-label="Channel" className="grid sm:mt-3 grid-cols-3 border-b border-line">
         {TABS.map(({ channel: c, icon: Icon }, i) => (
           <button
             key={c} type="button" role="tab" id={`${id}-tab-${c}`} aria-selected={channel === c} aria-controls={`${id}-panel`}
             tabIndex={channel === c ? 0 : -1} ref={(el) => { tabRefs.current[c] = el; }}
             onClick={() => choose(c)} onKeyDown={(e) => onTabKey(e, i)}
-            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[6px] px-2 text-sm font-medium transition-colors ${
-              channel === c ? "bg-surface text-text shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-muted hover:text-text"
+            className={`relative -mb-px flex min-h-[44px] items-center justify-center gap-1.5 border-b-2 px-1 text-sm font-semibold transition-colors ${
+              channel === c ? "border-amber text-on-ink" : "border-transparent text-muted hover:text-on-ink"
             }`}
           >
             <Icon size={16} aria-hidden /> <span className="truncate">{CHANNEL_NAME[c]}</span>
@@ -92,56 +103,69 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
       </div>
 
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${channel}`}>
-        <h3 className="mt-4 text-sm font-semibold">Sample messages</h3>
-        <ul className="mt-2 flex flex-col gap-1.5">
+        <ul className="mt-3 flex flex-col gap-1.5">
           {samples.map((p) => (
             <li key={p.id}>
-              <button
-                type="button" onClick={() => load(p)} aria-pressed={presetId === p.id}
-                className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-control border px-3 py-1.5 text-left text-sm transition-colors ${
-                  presetId === p.id ? "border-accent bg-accent-soft text-accent-text" : "border-line hover:border-line-strong hover:bg-surface-2"
-                }`}
-              >
-                <span className="min-w-0 truncate font-medium">{p.label}</span>
-                <span className="shrink-0 text-xs text-muted">{p.from.name ?? p.from.email ?? p.from.phone}</span>
+              <button type="button" onClick={() => pick(p)} aria-pressed={presetId === p.id} className={ticket(presetId === p.id)}>
+                <span className="min-w-0 truncate font-semibold">{p.label}</span>
+                <span className="shrink-0 text-xs">{p.from.name ?? p.from.email ?? p.from.phone}</span>
               </button>
             </li>
           ))}
+          <li>
+            <button type="button" onClick={() => writeOwn()} aria-pressed={!presetId} className={ticket(!presetId)}>
+              <span className="flex min-w-0 items-center gap-2 font-semibold"><PenLine size={15} aria-hidden /> Write your own</span>
+              <span className="shrink-0 text-xs">{freeTextOff ? "off right now" : "live AI model"}</span>
+            </button>
+          </li>
         </ul>
 
-        <form className="mt-4 space-y-3" onSubmit={submit} noValidate>
-          <h3 className="text-sm font-semibold">{presetId ? "The message" : "Or write your own"}</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            <Field label="Name" value={fields.name} onChange={(v) => edit("name", v)} autoComplete="off" />
-            {channel !== "email" && (
-              <Field label={channel === "whatsapp" ? "WhatsApp number" : "Phone"} type="tel" value={fields.phone} onChange={(v) => edit("phone", v)}
-                errorId={err("phone")} placeholder="+1 555 0100 777" />
-            )}
-            {channel !== "whatsapp" && (
-              <Field label="Email" type="email" value={fields.email} onChange={(v) => edit("email", v)} errorId={err("email")} placeholder="you@company.example"
-                wide={channel === "form"} />
-            )}
-          </div>
-          <div>
-            <label className="label" htmlFor={`${id}-text`}>Message</label>
-            <textarea
-              id={`${id}-text`} className="field min-h-[88px] resize-y" rows={3} maxLength={1000} value={fields.text} dir="auto"
-              onChange={(e) => edit("text", e.target.value)} aria-invalid={!!err("text")} aria-describedby={err("text")}
-            />
-          </div>
-          {error && <p id={`${id}-err`} className="text-sm text-danger" role="alert">{error.text}</p>}
-          {!presetId && aiMode === "mock" && fields.text && (
-            <p className="text-xs text-muted">This local build reads your own text with a simple rule-based stand-in for the model.</p>
+        <form className="mt-3 space-y-3" onSubmit={submit} noValidate>
+          {preset ? (
+            <div className="rounded-control bg-surface px-3 py-2.5">
+              <p className="text-xs text-muted">From {[preset.from.name, preset.from.phone ?? preset.from.email].filter(Boolean).join(" · ")}</p>
+              <blockquote className="mt-1 line-clamp-2 text-[0.9375rem] leading-snug text-on-ink sm:line-clamp-3" dir="auto">{preset.body}</blockquote>
+              <button type="button" className="mt-1 text-xs font-semibold text-accent underline" onClick={() => writeOwn(preset)}>Edit this message</button>
+            </div>
+          ) : (
+            <>
+              {freeTextOff && (
+                <p className="rounded-control border border-line px-3 py-2 text-sm text-on-ink" role="status">
+                  <Lock size={14} aria-hidden className="mr-1.5 inline-block align-[-2px] text-muted" />{freeTextOff}
+                </p>
+              )}
+              <fieldset disabled={!!freeTextOff} className="space-y-3 disabled:opacity-45">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Name" value={fields.name} onChange={(v) => edit("name", v)} autoComplete="off" />
+                {channel !== "email" && (
+                  <Field label={channel === "whatsapp" ? "WhatsApp number" : "Phone"} type="tel" value={fields.phone} onChange={(v) => edit("phone", v)}
+                    errorId={err("phone")} placeholder="+1 555 0100 777" />
+                )}
+                {channel !== "whatsapp" && (
+                  <Field label="Email" type="email" value={fields.email} onChange={(v) => edit("email", v)} errorId={err("email")} placeholder="you@company.example"
+                    wide={channel === "form"} />
+                )}
+              </div>
+              <div>
+                <label className="label" htmlFor={`${id}-text`}>Message</label>
+                <textarea
+                  id={`${id}-text`} className="field min-h-[84px] resize-y" rows={3} maxLength={1000} value={fields.text} dir="auto"
+                  onChange={(e) => edit("text", e.target.value)} aria-invalid={!!err("text")} aria-describedby={err("text")}
+                />
+              </div>
+              </fieldset>
+            </>
           )}
-          {!presetId && freeTextOff && <p className="text-sm text-muted">{freeTextOff}</p>}
+          {error && <p id={`${id}-err`} className="text-sm text-danger" role="alert">{error.text}</p>}
           <button type="submit" className="btn btn-primary w-full" disabled={sending || (!presetId && !!freeTextOff)}>
             <Send size={16} aria-hidden /> {sending ? "Sending…" : SEND_LABEL[channel]}
           </button>
         </form>
 
-        <div aria-live="polite" className="mt-3 min-h-[1.25rem] text-sm">
+        {aiMode === "recorded" && <p className="mt-2 text-xs text-muted">AI answers for the samples are recorded from the live model.</p>}
+        <div aria-live="polite" className="mt-2 min-h-[2.25rem] text-sm">
           {last && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
               <span className="text-muted">{last.note}</span>
               <button type="button" className="btn btn-quiet btn-sm" disabled={sending} onClick={() => void send(last.body, true)}>
                 Deliver it again
@@ -159,11 +183,12 @@ function Field({ label, value, onChange, type = "text", errorId, placeholder, au
 }) {
   const id = useId();
   return (
-    <div className={`min-w-0 ${wide ? "sm:col-span-2 lg:col-span-1 xl:col-span-2" : ""}`}>
+    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
       <label className="label" htmlFor={id}>{label}</label>
       <input
         id={id} className="field" type={type} value={value} placeholder={placeholder} autoComplete={autoComplete ?? "off"}
         onChange={(e) => onChange(e.target.value)} aria-invalid={!!errorId} aria-describedby={errorId}
+        spellCheck={type === "email" ? false : undefined} inputMode={type === "tel" ? "tel" : type === "email" ? "email" : undefined}
       />
     </div>
   );

@@ -6,9 +6,9 @@
 import { afterAll, describe, expect, it } from "vitest";
 import type { InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
-import fixtures from "../../../fixtures/leads.json" with { type: "json" };
+import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
 import {
-  closeDeps, closeQueue, clearSandbox, demoReplyPost, demoResetPost, demoSendPost, demoStateGet, demoSkipPost, runLead, SANDBOX_COOKIE, setDeps,
+  closeDeps, closeQueue, clearSandbox, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoStateGet, demoSkipPost, runLead, SANDBOX_COOKIE, setDeps,
 } from "../src";
 
 const answers = new Map((fixtures.leads as { message: { body: string }; extraction?: LeadExtraction }[]).filter((f) => f.extraction).map((f) => [f.message.body, f.extraction!]));
@@ -33,17 +33,19 @@ const post = (path: string, body: unknown, cookie?: string, headers: Record<stri
 const get = (cookie?: string) => new Request(`${BASE}/state`, { headers: cookie ? { cookie: `${SANDBOX_COOKIE}=${cookie}` } : {} });
 
 type State = {
-  inFlight: number; offsetMs: number;
+  inFlight: number; offsetMs: number; unitSeconds: number;
   contacts: { id: string; name: string | null; messages: { lead: { tier: string; merged: boolean } | null; steps: { step: string; state: string }[] }[]; followups: { n: number; state: string; stoppedReason: string | null }[] }[];
   filtered: unknown[]; pending: unknown[];
 };
 const state = async (cookie: string) => (await (await demoStateGet(get(cookie))).json()) as State;
 
-/** Sends, then runs the queued job here (what the worker would do). */
+/** Sends, then runs the queued job here (what the worker would do). New boards run on Auto-send (see demo-flows for approval). */
 async function send(body: object, cookie?: string) {
   const r = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), ...body }, cookie));
   const out = (await r.json()) as { ok: boolean; result?: { status: string; messageId: string | null }; error?: string };
-  const c = cookieOf(r) ?? cookie;
+  const fresh = cookieOf(r);
+  if (fresh) await demoRulesPost(post("rules", { sendMode: "auto" }, fresh));
+  const c = fresh ?? cookie;
   if (out.result?.messageId) await runLead(out.result.messageId);
   return { r, out, cookie: c! };
 }
@@ -63,7 +65,7 @@ describe("the sandbox cookie", () => {
   });
 
   it("a first send sets an httpOnly cookie with 128 random bits; the x-lr-sandbox header is ignored", async () => {
-    const r = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", presetId: "F01" }, undefined, { "x-lr-sandbox": "victim" }));
+    const r = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", presetId: "D01" }, undefined, { "x-lr-sandbox": "victim" }));
     expect(r.status).toBe(200);
     const set = r.headers.get("set-cookie")!;
     expect(set).toMatch(/HttpOnly/);
@@ -77,7 +79,7 @@ describe("the sandbox cookie", () => {
   it("a forged cookie that isn't one of ours gets a fresh sandbox instead", async () => {
     for (const forged of ["abc", "victim", "A".repeat(32), "0".repeat(31), "../etc"]) {
       const r = await demoSendPost(new Request(`${BASE}/send`, {
-        method: "POST", body: JSON.stringify({ submissionId: crypto.randomUUID(), channel: "email", presetId: "F18" }),
+        method: "POST", body: JSON.stringify({ submissionId: crypto.randomUUID(), channel: "email", presetId: "D07" }),
         headers: { "content-type": "application/json", cookie: `${SANDBOX_COOKIE}=${forged}` },
       }));
       const fresh = cookieOf(r);
@@ -93,12 +95,12 @@ describe("the sandbox cookie", () => {
   });
 
   it("one visitor can't see or reply as another visitor's lead", async () => {
-    const a = await send({ channel: "whatsapp", presetId: "F01" });
-    const b = await send({ channel: "email", presetId: "F04" });
+    const a = await send({ channel: "whatsapp", presetId: "D01" });
+    const b = await send({ channel: "email", presetId: "D06" });
     const sa = await state(a.cookie);
     const sb = await state(b.cookie);
-    expect(sa.contacts.map((c) => c.name)).toEqual(["Sara Khan"]);
-    expect(sb.contacts.map((c) => c.name)).toEqual(["Marco Rossi"]);
+    expect(sa.contacts.map((c) => c.name)).toEqual(["Demo user 1"]);
+    expect(sb.contacts.map((c) => c.name)).toEqual(["Demo user 4"]);
     const r = await demoReplyPost(post("reply", { contactId: sa.contacts[0]!.id }, b.cookie));
     expect(r.status).toBe(404);
   });
@@ -107,8 +109,8 @@ describe("the sandbox cookie", () => {
 describe("sending", () => {
   it("the same submission twice is one message; checks the fields of free text", async () => {
     const submissionId = crypto.randomUUID();
-    const first = await send({ submissionId, channel: "form", presetId: "F19" });
-    const again = await demoSendPost(post("send", { submissionId, channel: "form", presetId: "F19" }, first.cookie));
+    const first = await send({ submissionId, channel: "form", presetId: "D04" });
+    const again = await demoSendPost(post("send", { submissionId, channel: "form", presetId: "D04" }, first.cookie));
     expect(((await again.json()) as { result: { status: string } }).result.status).toBe("duplicate");
     const bad = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", text: "Hi there" }, first.cookie));
     expect(bad.status).toBe(400);
@@ -118,17 +120,44 @@ describe("sending", () => {
     expect((await state(first.cookie)).contacts).toHaveLength(1);
   });
 
+  it("a message of your own always needs the live model: with the stand-in it is refused, and the page says why", async () => {
+    // These tests run with AI_MODE=mock (vitest.config.ts): free text is off, but a missing field is still named first.
+    const first = await send({ channel: "form", presetId: "D04" });
+    const missing = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", text: "Hi there" }, first.cookie));
+    expect(missing.status).toBe(400);
+    const off = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", phone: "+1 555 0100 990", text: "Hi there" }, first.cookie));
+    expect(off.status).toBe(403);
+    expect(((await off.json()) as { code: string }).code).toBe("mock");
+    const s = (await state(first.cookie)) as unknown as { freeText: boolean; freeTextCode: string; freeTextWhy: string };
+    expect([s.freeText, s.freeTextCode]).toEqual([false, "mock"]);
+    expect(s.freeTextWhy).toMatch(/Live AI is off/);
+    expect((await state(first.cookie)).contacts).toHaveLength(1); // nothing was added
+  });
+
   it("spam goes to the filtered list, not the board", async () => {
-    const s = await send({ channel: "whatsapp", presetId: "F08" });
+    const s = await send({ channel: "whatsapp", presetId: "D03" });
     const st = await state(s.cookie);
     expect(st.contacts).toEqual([]);
     expect(st.filtered).toHaveLength(1);
   });
 });
 
+describe("skip ahead to the next follow-up", () => {
+  it("lands just past day 5 after day 2 (two 2-day skips would stop at day 4)", async () => {
+    const { cookie } = await send({ channel: "whatsapp", presetId: "D01" });
+    await demoSkipPost(post("skip", {}, cookie)); // day 2: day 0 and day 2 go
+    await demoSkipPost(post("skip", { to: "next" }, cookie));
+    let st = await state(cookie);
+    expect(st.contacts[0]!.followups.map((f) => f.state)).toEqual(["sent", "sent", "sent"]);
+    const day = st.unitSeconds * 1000;
+    expect(st.offsetMs).toBeGreaterThanOrEqual(5 * day);
+    expect(st.offsetMs).toBeLessThan(5 * day + 3000);
+  });
+});
+
 describe("the demo script", () => {
   it("send, skip ahead, reply, the rest stopped, same person by form merged; reset clears it", async () => {
-    const { cookie } = await send({ channel: "whatsapp", presetId: "F01" });
+    const { cookie } = await send({ channel: "whatsapp", presetId: "D01" });
     let st = await state(cookie);
     expect(st.contacts[0]!.messages[0]!.lead!.tier).toBe("hot");
     expect(st.contacts[0]!.messages[0]!.steps.map((s) => s.step).sort()).toEqual(["crm", "dedupe", "extract", "notify", "schedule", "sheet"]);
@@ -147,7 +176,7 @@ describe("the demo script", () => {
     st = await state(cookie);
     expect(st.contacts[0]!.followups.map((f) => [f.state, f.stoppedReason])).toEqual([["sent", null], ["sent", null], ["stopped", "lead replied"]]);
 
-    await send({ channel: "form", presetId: "F03" }, cookie); // same phone, now by form: merged into the same contact
+    await send({ channel: "form", presetId: "D02" }, cookie); // same phone, now by form: merged into the same contact
     st = await state(cookie);
     expect(st.contacts).toHaveLength(1);
     expect(st.contacts[0]!.messages.map((m) => m.lead!.merged)).toEqual([false, true, true]);

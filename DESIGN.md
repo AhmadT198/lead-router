@@ -1,73 +1,168 @@
 # Lead Router: design system
 
-Written from the built UI in `apps/web`. Tokens follow the sibling demo `ask-your-data/DESIGN.md`, so the demos read as
-one family. Read this before changing the UI.
+Written from the built UI in `apps/web`. Lead Router has its own identity. It borrows from none of the sibling demos.
+Read this before changing the UI.
 
 ## Direction
 
-- **Mode:** Operate. The visitor does a task (send a lead, watch it), so precision and scannability come first.
-- **Dials:** variance 3, motion 3, density 6.
-- **Thesis:** one inquiry becoming a qualified CRM record, step by step, with real timings. No metric-card dashboard
-  and no marketing hero.
-- **Signature:** the pipeline rail. Six steps per message (Read, Match, HubSpot, Slack, Follow-ups, Sheet), each with
-  its measured time. Finished steps appear one at a time, at least 250 ms apart, so a fast run still reads as a
-  sequence. Everything around it stays quiet.
-- **Light and dark** both follow `prefers-color-scheme`. Dark is its own palette, not an inversion.
+- **Thesis: a dispatch board.** Lead Router is a switchboard. Three inlets (WhatsApp, web form, email) feed one line
+  of stations, and each station stamps its real time. The visual world is routing: lines, stations, stamps, times.
+- **Mode:** Persuade on top of Operate. The first screen says what it is ("Reliable AI lead intake for WhatsApp, web
+  forms and email"), shows the measured numbers, and offers "Try the demo", which jumps to the labelled demo.
+- **Dials:** variance 6, motion 5, density 6.
+- **Signature: the route** (`app/_demo/Route.tsx`, drawing in `app/_demo/NodeRoute.tsx`). It follows the visitor's latest inquiry down the six stations in
+  the order `runLead` runs them (`packages/service/src/pipeline.ts`): Read, Match, HubSpot, Slack, Follow-ups, Sheet.
+  - **Drawn in sequence, never in parallel:** the steps run one after another and their times add up.
+  - **Real divergences only:**
+    - spam stops after Read;
+    - Slack is skipped unless the lead is hot;
+    - a merged lead skips Follow-ups ("Same person: no new follow-ups"); its card says the message joined it.
+  - **Drawn as an isometric node graph** (line style after `@lucasmarkes/hairline`, no code from it): three inlet
+    tiles, the five trunk stations, and real branches as spurs (spam bin after Read, Slack off HubSpot, Day 0 / 2 / 5
+    off Follow-ups). An amber ball hops one stage at a time and lands on the centre of the tile the lead has reached;
+    a tile lights when its step is done, skipped steps stay dim. **The ball sets the pace:** it heads for the station
+    being worked on (Slack shares HubSpot's stop) and the station list shows a result only once the ball has landed
+    there, so drawing and list never disagree. The row it is heading for shows a spinner; Read says what it waits on
+    (the live model, a recorded answer replayed at the time it took live, or the rule-based mock). A new inquiry starts
+    at its inlet; one already finished when the page opens shows complete, without a replay. The board cards fill in
+    with the ball too (card at Match, HubSpot and Slack at their stop, the follow-up track at Follow-ups). Each tile
+    carries a flat icon (Lucide and Tabler, licences in `public/licenses/`); station icons face back up the track, day
+    icons don't turn. Labels are page text in the SVG, Read and the days sit below their tiles so no track crosses a
+    label. The drawing is `aria-hidden`; the station list under it says the same as text.
+  - **Only real times.** A stage shows a time only when it comes from a real call: Read shows the live model's time,
+    and Match and Follow-ups show their real database work. HubSpot, Slack and Sheet show "stand-in, no live call"
+    while a stand-in answers for them (`stand-ins.ts`), and the route gives no total then.
+  - **Each station carries a few words on what it guarantees.**
+  - **When every station is done**, the route says the total ("All six stations in 283 ms"), or just "All six stations done." while stand-ins answer.
+  - **Everything around it stays quiet.**
+- **Light-first.** The scene is a studio owner on a laptop in daylight. Dark is its own palette, chosen from the same
+  hues, not an inversion.
+
+## Grounds
+
+Two grounds, one set of role names:
+
+- **Ink field** (`.ink`): the header, every page's title band, and on `/` the hero, composer and route. Inside `.ink`
+  the role variables (`--text`, `--muted`, `--surface`, `--line`, `--action`, `--accent`, …) are redefined, so the
+  same component reads right on ink or on paper.
+- **Paper:** everything below: the board, tables, charts, notes.
 
 ## Tokens (`apps/web/app/globals.css`)
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
-| `--bg` | `#fbfbfd` | `#0b0b0c` | page |
-| `--surface` | `#ffffff` | `#161617` | cards, inputs |
-| `--surface-2` | `#f5f5f7` | `#1d1d1f` | tab track, follow-up tiles, table heads |
-| `--line` / `--line-strong` | `#e8e8ed` / `#d2d2d7` | `#2c2c2e` / `#3a3a3c` | borders; strong for inputs and secondary buttons |
-| `--text` / `--muted` / `--faint` | `#1d1d1f` / `#58585d` / `#6e6e73` | `#f5f5f7` / `#a1a1a6` / `#8e8e93` | three text tiers |
-| `--accent` | `#0071e3` | `#2997ff` | rail bars, focus ring, selected sample |
-| `--accent-text` / `--accent-soft` | `#0060c0` / `#e8f1fc` | `#4aa8ff` / `#10243a` | links, notices, selected sample |
-| `--action` | `#0071e3` | `#0a66c8` | filled buttons only (white text ≥ 4.5:1 in both themes) |
-| `--shield` / `--shield-soft` | `#1d6f42` / `#e9f5ee` | `#4cd07d` / `#12261a` | "Merged, not duplicated" |
-| `--hot` / `--hot-soft` | `#b42d1c` / `#fdece9` | `#ff8b78` / `#3a1612` | Hot chip |
-| `--warm` / `--warm-soft` | `#8f5400` / `#fcf1de` | `#f6b44b` / `#33240b` | Warm chip |
-| `--cold` / `--cold-soft` | `#475569` / `#eef1f5` | `#a9b7c9` / `#1f252d` | Cold chip |
-| `--good` / `--danger` | `#17753a` / `#c4251c` | `#34c759` / `#ff6961` | done checks / errors only |
+| `--paper` | `#eef2ef` | `#0c1412` | page ground (cool grey-green, not cream) |
+| `--surface` / `--surface-2` | `#f9fbf9` / `#e3e9e5` | `#131d1a` / `#1a2622` | dockets, inputs / table heads, tracks |
+| `--line` / `--line-strong` | `#d3dcd7` / `#7f8e88` | `#24322d` / `#5d6e67` | rules / input borders (≥ 3:1) |
+| `--text` / `--muted` / `--faint` | `#10201c` / `#44544f` / `#56665f` | `#e4ece8` / `#a3b3ad` / `#8c9c96` | three text tiers |
+| `--ink` / `--ink-2` | `#0f3b35` / `#164a42` | `#0e2a25` / `#143731` | the ink field / raised areas on it |
+| `--on-ink` / `--on-ink-muted` | `#eaf2ee` / `#a8c4bb` | same / `#9db9b0` | text on ink |
+| `--route-idle` / `--route-lit` | `#3e6b62` / `#9be0bf` | `#2f5a51` / same | route lines and stations |
+| `--amber` | `#f2b544` | same | live only: the moving marker, the selected inlet and ticket, focus on ink, "Hot" on the route |
+| `--accent` | `#0b6152` | `#6fd0b3` | links, focus ring, done states on paper |
+| `--action` / `--on-action` | ink / paper | `#9be0bf` / `#0c1412` | filled buttons; on ink they flip to paper with ink text |
+| `--chart` | `#0f8a6f` | `#36b08b` | data marks (passes the dataviz validator on `--surface`) |
+| `--shield` | `#1f6b45` | `#7fd6a4` | "Merged, not duplicated" |
+| `--hot` / `--warm` / `--cold` (+ `-soft`) | `#a3301c` / `#7f4a00` / `#3f5560` | `#ff9a85` / `#f2be62` / `#a9bcc6` | tier stamps |
+| `--good` / `--danger` | `#1f6b45` / `#b3261e` | `#7fd6a4` / `#ff7a70` | done checks / errors and the HubSpot limit line |
 
-Every chip's text-on-fill pair is ≥ 5.4:1, checked in both themes. Spam uses neutral `surface-2` + `muted`.
+Every text pair is ≥ 4.5:1 and every input border ≥ 3:1 in both themes; axe checks it on every page (see Checks).
 
 ## Type
 
-- System stack (`-apple-system, "Segoe UI", Roboto, …`), letter-spacing −0.011em. Mono only for error text.
-- Scale ≈ 1.2: 12 (labels, rail notes) / 13 / 14 (meta) / 15 (message body) / 16 (body) / 18 (h2) / 20 (page h2) /
-  30–36 (h1, −0.02em).
-- `tabular-nums` on times, scores, counters and tables.
+Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. All three are under the OFL; see
+`app/fonts/OFL.txt`.
+
+- **Bricolage Grotesque** (`.display`) for headings and the big proof figures. 700, tracking −0.025em, line-height 1.04.
+- **Public Sans** for UI and body, 16 px, line-height 1.55.
+- **JetBrains Mono** (`.num`) only for measured numbers: step times, clock, budget, ids, table figures. Never as a
+  label or decoration.
+- **Scale:** 12 / 14 / 16 body; 18 / 20 / 28 section heads; 32–52 page titles.
 
 ## Shape, depth, spacing
 
-- Radius scale: tag 6 · control 8 · panel 10 · card 14.
-- Depth by borders only. No shadows except the 1 px lift on the selected channel tab.
-- 4 px base. Cards pad 16/20; groups inside a card are split by a `border-t` and 16 px, not by nested cards.
+- **Radii:** 2 (tags, stamps) / 4 (controls, tickets) / 6 (dockets, panels).
+- **Depth:** tonal layers (ink vs paper, `--surface` on `--paper`), with a hairline on dockets. No shadows.
+- **Route lines:** 2 px. Stations are 14 px rings that fill when done.
+- **Spacing:** 4 px base. Sections on paper are 56 px apart, with more space above a heading than below.
 
 ## Components
 
-- **Buttons:** primary (filled `--action`), secondary (bordered), quiet (text). Min height 44 (36 for `btn-sm`).
-  Labels are verb + object: "Send WhatsApp message", "Skip ahead 2 days", "Reply as Sara", "Replay all".
-- **Channel tabs:** a segmented `tablist` with arrow-key movement.
-- **Sample messages:** one-line buttons with `aria-pressed`. Loading one fills the form; editing any field turns it
-  into free text.
-- **Contact card:** name, contact line, tier chip, facts (`dl`), where it went (HubSpot, Slack), messages with a rail
-  each, follow-up tiles, "Reply as …".
-- **Spam:** a collapsed `details` under the board, never a card on it.
-- **Tables** that can scroll sideways sit in a focusable `role="region"` with a label.
+- **Demo band** (`Demo.tsx`): "Try the demo" with a persistent amber-bordered "Demo data · …" badge, one promise line,
+  then the **step tracker** (`Steps.tsx`): ① Send a lead → ② Approve the day 0 message (Require approval only) →
+  ③ Skip ahead 2 days → ④ Reply as the lead. The current step
+  is amber-ringed and carries its own button; done steps are filled and checked; "Start over" sits apart on the right.
+  On a phone only the current step keeps its words, so the composer's Send still lands on screen after the jump.
+- **Left column tabs**: "Send a lead | Rules", the same underline tabs as the channels, arrow keys move. The Rules tab
+  reads "your own" in amber once the board's rules differ from the defaults, and the Send tab says that samples now go
+  to the live AI.
+- **Rules** (`Rules.tsx`):
+  - First, the sending switch: a two-option radio group, "Auto-send | Require approval" (selected: amber fill), with a
+    line saying what the selected mode does.
+  - Then two lists, "Scoring rules" and "How follow-ups are written": one textarea per rule, sized to its text, with a
+    Lucide trash button; "Add a … rule"; "Reset to default" when a list differs.
+  - Edits are a draft: "Save rules" and "Discard changes" stick to the bottom of the screen while there are changes.
+  - With no live AI (stand-in or no key) the lists are disabled under a lock note that says why; the switch still works.
+- **Composer** (`Composer.tsx`):
+  - The three channel tabs are the inlets: amber underline when selected, arrow keys move.
+  - Samples are tickets, and the first one is picked on load, so a first visit is one press.
+  - "Write your own" opens the fields; "Edit this message" copies a sample into them.
+- **The route** (`Route.tsx`):
+  - The node graph (`NodeRoute.tsx`, icons in `route-icons.ts`). Rendered on the server as plain SVG; only the ball
+    animates: an 800 ms hop per stage (cubic ease in and out, a short rest between hops), and at rest it bobs about 2 px
+    and its glow breathes. Under reduced motion it glides flat along the track in 450 ms, never bobs, and only its
+    glow's opacity breathes. Hovering a tile (fine pointers; a still hit area per tile, so the lift can't flicker)
+    lifts it, brightens its edge and label, and shows that station's line and time under the drawing. Styled by the `.nr-*` classes in `globals.css`:
+    tiles in steps of the route green, lit path and ball in `--amber`, labels 11px (14px on phones).
+  - Then a vertical line of six stations. Each has a name, a few words on its guarantee, its time on the right, and an
+    extra where it applies: the tier on Read, "Merged, same phone" on Match, Day 0 / 2 / 5 on Follow-ups.
+- **Docket** (`Board.tsx`), one per contact, summary first:
+  - Display-face name, what they need in one line, and a tier stamp (squared, 1.5 px border).
+  - One status line: "In HubSpot", "Slack alert sent", "Merged, same phone".
+  - The follow-up messages the AI wrote, always on the card: one bordered row per day with its channel, state (Waiting
+    for approval in the warm tone with a warm border; Approved or Will send; Sent ✓; Cancelled or Rejected, text struck
+    through), and the full text. Waiting rows carry Approve, Edit and Reject; approved rows that aren't sent yet carry
+    Edit and Cancel. Edit swaps the text for a textarea ("Save and approve" or "Save"), and an edited row offers
+    "Edited by you · see the AI's draft". Counted in demo days.
+  - "Reply as …", then a `details` ("Show details") holding the contact line, Budget / Timeline / Language and the
+    messages with their mini route (`Rail.tsx`). Two levels, no more.
+  - Spam is a collapsed `details` under the board.
+- **Proof strip** (`page.tsx`, values in `_site/proof.ts`):
+  - "Your leads, all in one place", then five measured numbers (1,000 leads in 10 s; 16 leads/s per worker; intake
+    under 26 ms; HubSpot 91 of 100; ≈1,400 AI tokens per lead), each linked to its evidence, plus a source line.
+  - Two columns on a phone, five on a laptop.
+- **FAQ** (`_site/Questions.tsx`): six "What if…?" worries as `<details>` dropdowns, closed until clicked, rows as wide
+  as the board (answer text held to 72ch). Each answer is a sentence or two with one measured number, linked to where
+  it was measured. A link to a question (the proof strip's `#faq-cost`) opens it (`_site/OpenFromLink.tsx`).
+- **Demo tracker** (`_demo/Steps.tsx`): after all three steps it offers Skip only while a follow-up is still scheduled;
+  a stopped day shows as a dashed tile in the route drawing.
+- **Page head** (`_site/PageHead.tsx`): the ink title band used by `/scale`, `/n8n`, `/admin` and `/video`.
+- **Charts** (`/scale`):
+  - One series each, so no legend.
+  - Labels are direct, with the reference lines named (budget 90, limit 100).
+  - The results table below is the table view.
+- **Buttons:**
+  - primary (filled `--action`), secondary (bordered), quiet (text);
+  - minimum height 44 (36 for `btn-sm`);
+  - labels are a verb plus an object.
 
 ## Motion
 
-- Cards and messages arrive with a 360 ms fade-up of 6 px. Rail bars fill in 320 ms. Both use `cubic-bezier(.22,1,.36,1)`.
-- Buttons: 1 px lift on fine-pointer hover, 1 px press at scale .985.
-- No scroll-driven motion. `prefers-reduced-motion` turns every animation and transition off; the rail still
-  reveals step by step, without movement.
-- On screens under 1024 px a send scrolls the board into view, smoothly unless motion is reduced.
+- **Hero entrance**, once on load: the title, then the lead, fade up 12 px (620 ms).
+- **The route:**
+  - Each finished station appears at least 250 ms after the previous one.
+  - The segment down to the next station draws with `scaleY` (240 ms, `cubic-bezier(.22,1,.36,1)`).
+  - The station in progress pulses amber only while a lead is in flight.
+- **Dockets and messages** arrive with a 300 ms fade-up of 6 px. Mini-route bars fill in 280 ms. Stamps settle in 260 ms.
+- **Buttons:** 1 px lift on fine-pointer hover; 1 px press at scale .985.
+- **Nothing moves on scroll.** On screens under 1024 px a send scrolls the route into view, smoothly unless motion is
+  reduced.
+- **`prefers-reduced-motion`** turns every animation and transition off. Stations still reveal one by one, without
+  movement.
 
 ## Checks
 
-`pnpm --filter @lr/web e2e` (Playwright + axe) runs the whole demo script, then axe and a no-sideways-scroll check on
-every page at 1440, 768, 390 and 320 px in light and dark, plus axe on a filled board in both themes. CI runs it.
+`pnpm --filter @lr/web e2e` (Playwright + axe) runs the whole demo script, including the route reaching all six
+stations and the tracker moving through its three steps. It then checks that "Try the demo" sits in the first screen
+at 1440×900 and 390×664, and that pressing it brings the Send button into view. Last, it
+runs axe and a no-sideways-scroll check on every page at 1440, 768, 390 and 320 px in light and dark.

@@ -47,6 +47,11 @@ const Env = z.object({
   /** Cloudflare Turnstile: a new demo visitor passes it once. Empty: no check (local). Required on a public deploy. */
   TURNSTILE_SECRET_KEY: z.string().default(""),
   /**
+   * Local only: "1" runs the bot check here too, with Cloudflare's published test keys (they always pass, on any
+   * host, and accept only their dummy token). The real keys stay as they are. Refused on a public deploy.
+   */
+  NEXT_PUBLIC_TURNSTILE_TEST: z.enum(["0", "1"]).default("0"),
+  /**
    * services: leads go to the configured CRM, Slack, Sheets and follow-up sender (real or the mock server).
    * record: nothing leaves the app. The CRM is the CrmMirror table and the alerts, sheet rows and follow-ups are
    * only recorded in the outbox, as the board shows them. A public deploy uses record until real accounts exist.
@@ -74,6 +79,8 @@ const Env = z.object({
   FOLLOWUP_MODE: z.enum(["mock", "real"]).default("mock"),
   FOLLOWUP_BASE_URL: z.string().default("http://localhost:4010"),
   FOLLOWUP_UNIT_SECONDS: z.coerce.number().positive().default(86400),
+  /** Outside the demo: "auto" sends follow-ups on schedule, "approval" holds each until a person approves it. (Demo boards pick their own.) */
+  FOLLOWUP_SEND_MODE: z.enum(["auto", "approval"]).default("auto"),
   WHATSAPP_TOKEN: z.string().default(""),
   /** With FOLLOWUP_MODE=real, the only recipients (E.164 phones or emails, comma-separated) a real follow-up may go to. */
   FOLLOWUP_REAL_ALLOWLIST: z.string().default(""),
@@ -116,6 +123,7 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
       if (c[k].startsWith("local-only")) throw new Error(`Bad configuration: ${k} is the local default`);
     }
     if (!c.TURNSTILE_SECRET_KEY) throw new Error("Bad configuration: TURNSTILE_SECRET_KEY is required on a public deploy");
+    if (c.NEXT_PUBLIC_TURNSTILE_TEST === "1") throw new Error("Bad configuration: NEXT_PUBLIC_TURNSTILE_TEST is for local testing only");
     if (c.OUTBOUND !== "record") throw new Error("Bad configuration: OUTBOUND must be record on a public deploy (visitors' leads must not reach real services)");
     if (c.AI_MODE === "mock") throw new Error("Bad configuration: AI_MODE=mock needs the local mock server; use recorded on a public deploy");
     if (c.REDIS_CLIENT === "rest" && !(c.UPSTASH_REDIS_REST_URL && c.UPSTASH_REDIS_REST_TOKEN)) throw new Error("Bad configuration: REDIS_CLIENT=rest needs UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN");

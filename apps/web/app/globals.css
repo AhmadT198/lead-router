@@ -1,68 +1,104 @@
 @import "tailwindcss";
 
-/* Tokens follow ask-your-data/DESIGN.md (the sibling demo), plus lead tiers. Names are roles, not values. */
+/* Lead Router's own system: a dispatch board. Paper below, a deep green-teal ink field on top where the route runs.
+   Names are roles, not values. Inside `.ink` the same roles are redefined, so a component reads right on either ground.
+   Every text pair is >= 4.5:1 and every input border >= 3:1, in both themes (see DESIGN.md). */
 :root {
-  --bg: #fbfbfd;
-  --surface: #ffffff;
-  --surface-2: #f5f5f7;
-  --line: #e8e8ed;
-  --line-strong: #d2d2d7;
-  --text: #1d1d1f;
-  --muted: #58585d;
-  --faint: #6e6e73; /* lowest text tier; 4.6:1 on --surface-2 */
-  --accent: #0071e3;
-  --accent-soft: #e8f1fc;
-  --accent-text: #0060c0;
-  --action: #0071e3; /* filled buttons: white text on it is 4.6:1 */
-  --good: #17753a;
-  --warn: #b25000;
-  --danger: #c4251c;
-  --shield: #1d6f42; /* "Merged, not duplicated": reassurance */
-  --shield-soft: #e9f5ee;
-  /* tiers: the chip's text on its soft fill is >= 4.5:1 */
-  --hot: #b42d1c;
-  --hot-soft: #fdece9;
-  --warm: #8f5400;
-  --warm-soft: #fcf1de;
-  --cold: #475569;
-  --cold-soft: #eef1f5;
-  --r-tag: 6px;
-  --r-control: 8px;
-  --r-panel: 10px;
-  --r-card: 14px;
+  --paper: #eef2ef;
+  --surface: #f9fbf9;
+  --surface-2: #e3e9e5;
+  --line: #d3dcd7;
+  --line-strong: #7f8e88;
+  --text: #10201c;
+  --muted: #44544f;
+  --faint: #56665f;
+  --accent: #0b6152;       /* links, focus ring, selected states on paper */
+  --accent-soft: #d5eae3;
+  --action: #0f3b35;       /* filled buttons on paper: ink */
+  --on-action: #eef2ef;
+  --good: #1f6b45;
+  --danger: #b3261e;
+  --shield: #1f6b45;       /* "Merged, not duplicated" */
+  --shield-soft: #d6ecdf;
+  --signal: #8a4a00;       /* live / urgent, as text on paper */
+  --signal-soft: #f6e6c6;
+  --hot: #a3301c;  --hot-soft: #f8e1da;
+  --warm: #7f4a00; --warm-soft: #f5e6c8;
+  --cold: #3f5560; --cold-soft: #e0e8ec;
+
+  /* the ink field */
+  --ink: #0f3b35;
+  --ink-2: #164a42;
+  --on-ink: #eaf2ee;
+  --on-ink-muted: #a8c4bb;
+  --route-idle: #3e6b62;
+  --route-lit: #9be0bf;
+  --amber: #f2b544;        /* the live marker and hot, on ink */
+  --chart: #0f8a6f;        /* data marks; passes the dataviz validator on --surface */
+
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0b0c;
-    --surface: #161617;
-    --surface-2: #1d1d1f;
-    --line: #2c2c2e;
-    --line-strong: #3a3a3c;
-    --text: #f5f5f7;
-    --muted: #a1a1a6;
-    --faint: #8e8e93;
-    --accent: #2997ff;
-    --accent-soft: #10243a;
-    --accent-text: #4aa8ff;
-    --action: #0a66c8; /* the brighter dark-mode accent is only 3:1 under white text */
-    --good: #34c759;
-    --warn: #ff9f0a;
-    --danger: #ff6961;
-    --shield: #4cd07d;
-    --shield-soft: #12261a;
-    --hot: #ff8b78;
-    --hot-soft: #3a1612;
-    --warm: #f6b44b;
-    --warm-soft: #33240b;
-    --cold: #a9b7c9;
-    --cold-soft: #1f252d;
+    --paper: #0c1412;
+    --surface: #131d1a;
+    --surface-2: #1a2622;
+    --line: #24322d;
+    --line-strong: #5d6e67;
+    --text: #e4ece8;
+    --muted: #a3b3ad;
+    --faint: #8c9c96;
+    --accent: #6fd0b3;
+    --accent-soft: #133a32;
+    --action: #9be0bf;
+    --on-action: #0c1412;
+    --good: #7fd6a4;
+    --danger: #ff7a70;
+    --shield: #7fd6a4;
+    --shield-soft: #12291d;
+    --signal: #f2b544;
+    --signal-soft: #33260e;
+    --hot: #ff9a85;  --hot-soft: #3a1a14;
+    --warm: #f2be62; --warm-soft: #33260e;
+    --cold: #a9bcc6; --cold-soft: #1c2a31;
+    --ink: #0e2a25;
+    --ink-2: #143731;
+    --on-ink-muted: #9db9b0;
+    --route-idle: #2f5a51;
+    --chart: #36b08b;
   }
 }
 
+/* On the ink field the roles flip; components keep using the same names. */
+.ink {
+  --surface: var(--ink-2);
+  --surface-2: #1b5148;
+  --line: #2a5d54;
+  --line-strong: #6e9d93;
+  --text: var(--on-ink);
+  --muted: var(--on-ink-muted);
+  --faint: var(--on-ink-muted);
+  --accent: var(--route-lit);
+  --accent-soft: #1f5a50;
+  --action: #eef2ef;
+  --on-action: #0f3b35;
+  --danger: #ffb4a8;
+  --signal: var(--amber);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+@media (prefers-color-scheme: dark) {
+  .ink { --surface-2: #1a463f; --line: #24524a; --action: #9be0bf; --on-action: #0c1412; }
+}
+
 @theme inline {
-  --color-bg: var(--bg);
+  --color-paper: var(--paper);
+  --color-bg: var(--paper);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
@@ -72,62 +108,86 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
-  --color-accent-text: var(--accent-text);
+  --color-accent-text: var(--accent);
   --color-good: var(--good);
-  --color-warn: var(--warn);
   --color-danger: var(--danger);
   --color-shield: var(--shield);
   --color-shield-soft: var(--shield-soft);
+  --color-signal: var(--signal);
+  --color-signal-soft: var(--signal-soft);
   --color-hot: var(--hot);
   --color-hot-soft: var(--hot-soft);
   --color-warm: var(--warm);
   --color-warm-soft: var(--warm-soft);
   --color-cold: var(--cold);
   --color-cold-soft: var(--cold-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --radius-tag: var(--r-tag);
-  --radius-control: var(--r-control);
-  --radius-panel: var(--r-panel);
-  --radius-card: var(--r-card);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-route-lit: var(--route-lit);
+  --color-amber: var(--amber);
+  --color-chart: var(--chart);
+  --font-display: var(--font-bricolage), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-public), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, Menlo, Consolas, monospace;
+  --radius-tag: var(--r-1);
+  --radius-control: var(--r-2);
+  --radius-panel: var(--r-3);
+  --radius-card: var(--r-3);
 }
 
 html {
   color-scheme: light dark;
-  background: var(--bg);
+  background: var(--paper);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
-body { font-family: var(--font-sans); letter-spacing: -0.011em; }
+body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
+a, button, summary, [role="tab"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 @layer components {
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
+  .wrap { margin-inline: auto; width: 100%; max-width: 1240px; padding-inline: 1rem; }
+  @media (min-width: 640px) { .wrap { padding-inline: 1.5rem; } }
+
+  .display { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.025em; line-height: 1.04; }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3); }
+
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    min-height: 44px; border-radius: var(--r-control); padding: 0.55rem 1.1rem;
-    font-size: 0.9375rem; font-weight: 500; white-space: nowrap;
-    transition: background-color 150ms, color 150ms, transform 120ms var(--ease-out), border-color 150ms;
+    min-height: 44px; border-radius: var(--r-2); padding: 0.55rem 1.1rem;
+    font-size: 0.9375rem; font-weight: 600; white-space: nowrap;
+    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out);
   }
   .btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary { background: var(--action); color: white; }
-  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 88%, black); }
-  .btn-secondary { border: 1px solid var(--line-strong); color: var(--text); background: var(--surface); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--action); color: var(--on-action); }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, var(--on-action)); }
+  .btn-secondary { border: 1px solid var(--line-strong); color: var(--text); background: transparent; }
   .btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
   .btn-quiet { color: var(--muted); }
   .btn-quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
   .btn-sm { min-height: 36px; padding: 0.35rem 0.75rem; font-size: 0.875rem; }
+
   .chip {
-    display: inline-flex; align-items: center; gap: 0.35rem; border-radius: var(--r-tag);
-    padding: 0.1rem 0.45rem; font-size: 0.75rem; font-weight: 600; line-height: 1.25rem; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 0.35rem; border-radius: var(--r-1);
+    padding: 0.1rem 0.45rem; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; white-space: nowrap;
   }
+  /* The tier stamp: a squared label with a heavier rule, like a rubber stamp on a docket. */
+  .stamp {
+    display: inline-flex; align-items: center; gap: 0.4rem; border: 1.5px solid currentColor; border-radius: var(--r-1);
+    padding: 0.15rem 0.5rem; font-size: 0.8125rem; font-weight: 700; line-height: 1.25rem; white-space: nowrap;
+  }
+
   .field {
-    width: 100%; border-radius: var(--r-control); border: 1px solid var(--line-strong); background: var(--surface);
-    padding: 0.55rem 0.75rem; font-size: 1rem; color: var(--text); transition: border-color 150ms, box-shadow 150ms;
+    width: 100%; border-radius: var(--r-2); border: 1px solid var(--line-strong); background: var(--surface);
+    padding: 0.55rem 0.75rem; font-size: 1rem; color: var(--text);
+    transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
   }
+  .field::placeholder { color: var(--faint); opacity: 1; }
   .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
   .field[aria-invalid="true"] { border-color: var(--danger); }
-  .label { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--muted); margin-bottom: 0.25rem; }
+  .label { display: block; font-size: 0.8125rem; font-weight: 600; color: var(--muted); margin-bottom: 0.25rem; }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -135,6 +195,7 @@ body { font-family: var(--font-sans); letter-spacing: -0.011em; }
 }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ink :focus-visible { outline-color: var(--amber); }
 .tabular { font-variant-numeric: tabular-nums; }
 ::selection { background: var(--accent-soft); color: var(--text); }
 input, textarea { caret-color: var(--accent); }
@@ -144,11 +205,63 @@ a { text-underline-offset: 3px; }
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 
-/* The pipeline rail: a step arrives with a short fill, then holds. Reduced motion: no movement, same states. */
-.rail-step[data-state="done"] .rail-bar, .rail-step[data-state="skipped"] .rail-bar { animation: rail-fill 320ms var(--ease-out) both; transform-origin: left; }
+/* ---------- The route (signature) ----------
+   Stations light one at a time; the segment down to the next station draws with scaleY, then holds. */
+.route-seg { transform-origin: center top; transform: scaleY(0); transition: transform 240ms var(--ease-out); }
+.route-seg[data-lit="true"] { transform: scaleY(1); }
+.route-dot { transition: background-color 200ms var(--ease-out), border-color 200ms var(--ease-out); }
+.route-now { animation: route-pulse 1.4s var(--ease-in-out) infinite; }
+@keyframes route-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.stamp-in { animation: stamp-in 260ms var(--ease-out) both; }
+@keyframes stamp-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* The per-message mini route on a docket: a short fill per finished step. */
+.rail-step[data-state="done"] .rail-bar, .rail-step[data-state="skipped"] .rail-bar { animation: rail-fill 280ms var(--ease-out) both; transform-origin: left; }
 @keyframes rail-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.arrive { animation: arrive 360ms var(--ease-out) both; }
+.arrive { animation: arrive 300ms var(--ease-out) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Hero entrance: once, on load. */
+.rise { animation: rise 620ms var(--ease-out) both; }
+.rise-2 { animation-delay: 80ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .route-seg { transform: none !important; opacity: 0.35; }
+  .route-seg[data-lit="true"] { opacity: 1; }
 }
+
+/* The route drawing (app/_demo/NodeRoute.tsx), on the ink field: tiles in steps of the route's green, the lit
+   path and the ball in amber, the live colour. */
+.node-route { display: block; width: 100%; max-width: 40rem; height: auto; margin: 0.75rem auto 1rem; }
+.nr-s1 { fill: #123f39; } .nr-s2 { fill: #0d322d; } .nr-top { fill: #1b5048; }
+.nr-s1, .nr-s2, .nr-top { stroke: #8fbcb0; stroke-width: 1; stroke-linejoin: round; transition: fill 0.3s, stroke 0.3s; }
+.nr-icon { fill: none; stroke: #8fbcb0; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.3s; }
+.nr-icon * { vector-effect: non-scaling-stroke; }
+.nr-tile[data-on] .nr-top { fill: #6b6a35; stroke: var(--amber); }
+.nr-tile[data-on] .nr-icon { stroke: #ffe2a3; }
+.nr-bin .nr-s1, .nr-bin .nr-s2, .nr-bin .nr-top { stroke-dasharray: 3 2; fill: var(--ink); }
+.nr-track { fill: none; stroke: #4d7e74; stroke-width: 2; stroke-linejoin: round; }
+.nr-dash { stroke-dasharray: 4 3; }
+.nr-lit { fill: none; stroke: var(--amber); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.nr-branch { transition: stroke-dashoffset 0.5s cubic-bezier(.22,1,.36,1); }
+.nr-branch[data-on] { stroke-dashoffset: 0; }
+.nr-label { font: 600 11px var(--font-sans, system-ui), sans-serif; fill: var(--on-ink); paint-order: stroke; stroke: var(--ink); stroke-width: 3px; stroke-linejoin: round; }
+@media (max-width: 40rem) { .nr-label { font-size: 14px; } }
+.nr-tile { transition: transform 0.2s cubic-bezier(.22,1,.36,1); }
+@media (hover: hover) and (pointer: fine) {
+  .nr-tile { cursor: default; }
+  .nr-tile[data-hover] { transform: translateY(-4px); }
+  .nr-tile[data-hover] .nr-top { stroke: #d8efe8; stroke-width: 1.5; }
+  .nr-tile[data-on][data-hover] .nr-top { stroke: #ffe2a3; }
+  .nr-tile[data-hover] .nr-icon { stroke: #eaf6f2; }
+  .nr-label[data-hover] { fill: var(--amber); }
+}
+.nr-hit { fill: transparent; stroke: none; }
+.nr-tile[data-stopped] .nr-s1, .nr-tile[data-stopped] .nr-s2, .nr-tile[data-stopped] .nr-top { stroke-dasharray: 3 2; fill: var(--ink); }
+.nr-tile[data-stopped] .nr-icon { opacity: 0.45; }
+.nr-tile, .nr-label, .node-route .nr-ballg, .nr-shadow { pointer-events: none; }
+.nr-caption { min-height: 1rem; opacity: 0; transition: opacity 0.15s; }
+.nr-caption[data-show] { opacity: 1; }
+.nr-ball { fill: var(--amber); } .nr-halo { fill: var(--amber); opacity: 0.25; } .nr-shadow { fill: #000; }

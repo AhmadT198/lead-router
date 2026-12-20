@@ -2,8 +2,8 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { LeadExtraction } from "../src/schema";
+import { LeadReply } from "../src/schema";
 
 const out = fileURLToPath(new URL("../prompt/lead.schema.json", import.meta.url));
-writeFileSync(out, JSON.stringify(z.toJSONSchema(LeadExtraction), null, 2) + "\n");
+writeFileSync(out, JSON.stringify(z.toJSONSchema(LeadReply), null, 2) + "\n");
 console.log(`wrote ${out}`);

@@ -45,5 +45,15 @@ export const LeadExtraction = z.object({
   reason: z.string().max(300).describe("One sentence: why this score"),
   suggestedReply: z.string().max(600).describe("A short first reply in the sender's language"),
   isSpam: z.boolean().describe("True for unsolicited offers, scams, or messages that are not an inquiry"),
+  followups: z.array(z.string().max(600)).length(3).optional().describe("Follow-ups for day 0, day 2 and day 5, in order"),
 });
 export type LeadExtraction = z.infer<typeof LeadExtraction>;
+
+/**
+ * What the model is asked for: the lead plus its three follow-up drafts (day 0, 2, 5), written by the business's
+ * writing rules. Stored and fixture extractions may lack the drafts (LeadExtraction keeps them optional), and then
+ * followupText falls back to the built-in texts.
+ */
+export const Drafts = z.array(z.string().max(600)).length(3).describe("Follow-ups for day 0, day 2 and day 5, in order");
+export const LeadReply = LeadExtraction.extend({ followups: Drafts });
+export type LeadReply = z.infer<typeof LeadReply>;

@@ -1,5 +1,5 @@
-// The demo has one business (Pixel & Pine Studio, fake). Multi-tenant tables, one seeded tenant.
-import { DEFAULT_SCORING_RULES } from "@lr/core";
+// The demo has one business (Demo Studio, made up). Multi-tenant tables, one seeded tenant.
+import { DEFAULT_SCORING_RULES } from "@lr/core"; // the default rule list as text
 import { db } from "@lr/db";
 import { config } from "./config";
 
@@ -11,7 +11,7 @@ export function defaultTenant(): Promise<TenantInfo> {
   return (cached ??= db().tenant.upsert({
     where: { slug: config().DEFAULT_TENANT_SLUG },
     update: {},
-    create: { slug: config().DEFAULT_TENANT_SLUG, name: "Pixel & Pine Studio", scoringRules: DEFAULT_SCORING_RULES },
+    create: { slug: config().DEFAULT_TENANT_SLUG, name: "Demo Studio", scoringRules: DEFAULT_SCORING_RULES },
   }).catch((e) => { cached = undefined; throw e; }));
 }
 

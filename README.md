@@ -7,7 +7,7 @@ Google Sheet, and followed up on day 0, 2 and 5 until the lead replies.
 It is built twice: once as an **n8n workflow** and once as a **production TypeScript service** that scales out.
 Both pass the same 20-lead test suite.
 
-The sample business is Pixel & Pine Studio, a made-up web studio. Every lead in this repo is fake.
+The sample business is Demo Studio, a made-up web studio. Every lead in this repo is fake; the demo's samples are named "Demo user 1" and so on.
 
 **Live demo:** https://lead-router-lilac.vercel.app (Vercel, QStash, Supabase; nothing you send there leaves the app).
 
@@ -26,7 +26,11 @@ Lead Router does that work as each message arrives:
 - **Hot leads reach Slack at once,** with the name, company, score, what they need and their budget.
 - **One person is one contact.** A second message by email, phone, or a close name at the same company is merged
   into the same HubSpot contact instead of creating a duplicate.
-- **Follow-ups go out on day 0, 2 and 5, and stop by themselves** when the lead writes back.
+- **Follow-ups go out on day 0, 2 and 5, and stop by themselves** when the lead writes back. The AI writes each one
+  by the business's writing rules. With **Require approval** (the demo's default) each waits for a person to approve,
+  edit or reject it. With **Auto-send** it goes out on its day.
+- **The scoring rules and the writing rules are lists anyone can edit:** on the demo's Rules tab, per visitor.
+  [Every path through the demo](docs/demo-flows.md) is drawn as a flowchart, with the test that covers each box.
 - **Nothing is lost and nothing is done twice.** That includes webhooks delivered twice, workers crashing
   mid-job and bursts above HubSpot's rate limit, and each case is tested (below).
 
@@ -34,7 +38,7 @@ Lead Router does that work as each message arrives:
 
 | Item | Per 100 leads | Notes |
 |---|---|---|
-| The model | **$0** on the free tiers; **≈ $0.07** at paid Gemini 3.5 Flash-Lite rates | Estimate: about 1,100 input and 150 output tokens per lead (prompt, scoring rules, schema and an average fixture message), at $0.30 / $2.50 per million tokens (Google's pricing page, checked 2026-11-28). Claude Haiku 5.5 at $0.10 / $0.50 would be ≈ $0.02. |
+| The model | **$0** on the free tiers; **≈ $0.11** at paid Gemini 3.5 Flash-Lite rates | About 1,450 input and 270 output tokens per lead (prompt, rules, schema and the message in; the lead record and three follow-up drafts out), the average of the 8 recorded sample reads (2026-12-20), at $0.30 / $2.50 per million tokens (Google's pricing page, checked 2026-11-28). Claude Haiku 5.5 at $0.10 / $0.50 would be ≈ $0.03. |
 | HubSpot | $0 extra | About 3 API requests per batch of up to 100 leads. The free CRM's limit is 100 requests per 10 s, and the service stays under it. |
 | Slack, Google Sheets, Gmail | $0 | Normal API use. |
 | Hosting, serverless edition | $0 on free tiers | Vercel Hobby, Supabase Postgres, Upstash Redis and QStash. QStash's free 1,000 messages a day carries 1 message per lead plus 3 follow-ups, so about 250 leads a day before retries. |
@@ -87,7 +91,9 @@ expensive.
    - **dedupe:** match or create the contact.
    - **crm:** HubSpot contact and deal, batched under the shared rate budget.
    - **notify:** Slack, for hot leads only.
-   - **schedule:** follow-ups on day 0, 2 and 5. Each checks for a reply when it's due.
+   - **schedule:** follow-ups on day 0, 2 and 5, using the three texts the model drafted in the same call that scored the
+     lead. Each checks for a reply when it's due. With `FOLLOWUP_SEND_MODE=approval` (a demo board's default) nothing goes
+     out until a person approves it. Approving one that is already due sends it right away.
    - **sheet:** one row per lead.
 3. **Failures:** a job that fails every retry lands in the dead-letter table. Replay it from `/admin` or with
    `pnpm replay <id|--all>`.
@@ -153,12 +159,13 @@ startup option that the raw SQL and the trigram match rely on.
 - Per network, per hour: 60 actions, 20 new boards, 30 sample messages and 10 messages of the visitor's own.
 - One daily model budget for the whole app (`DAILY_LLM_CALLS`, default 300). The sample messages and "Reply as
   lead" replay answers recorded from Gemini (`pnpm record:ai`, in `fixtures/recordings/extract.json`), so they cost
-  nothing. Only the visitor's own text calls the live model, and it is refused once the budget is spent.
+  nothing while the board's rules are the defaults. The visitor's own text, and any sample under rules the visitor
+  edited, calls the live model (after the same bot check) and is refused once the budget is spent.
 - `OUTBOUND=record`: nothing leaves the app. The CRM is the `CrmMirror` table, and alerts, sheet rows and
   follow-ups are only recorded. The board says so.
 - If the limits can't be checked (Redis down), the demo pauses rather than letting requests through.
 - Demo boards on QStash queue no delayed follow-up jobs (each would use the shared daily quota). The day-0
-  follow-up goes at once and "Skip ahead" sends the rest.
+  follow-up goes at once (on Require approval, the moment it is approved) and "Skip ahead" sends the rest.
 
 A public deploy refuses to start with any local default: the sandbox header, open metrics, the example secrets, a
 missing `INTAKE_TOKEN`, `CRON_SECRET`, `ADMIN_TOKEN` or `TURNSTILE_SECRET_KEY`, `OUTBOUND` other than `record`, or
@@ -166,8 +173,10 @@ the mock model. The form intake also needs `INTAKE_TOKEN` there, so no one can s
 
 ## Handover
 
-**Change how leads are scored:** the tenant's `scoringRules` text (default in
-`packages/core/src/prompt.ts`). The tier thresholds are in `packages/core/src/tier.ts`. The prompt itself is
+**Change how leads are scored and how follow-ups are written:** the scoring and writing rule lists
+(`DEFAULT_SCORING_RULE_LIST` and `DEFAULT_WRITING_RULES` in `packages/core/src/prompt.ts`; a demo board keeps its own
+copy, edited on the Rules tab). `FOLLOWUP_SEND_MODE=auto|approval` sets whether follow-ups outside the demo wait for a
+person; demo boards start on approval. The tier thresholds are in `packages/core/src/tier.ts`. The prompt itself is
 `packages/core/prompt/extract.md`; change `PROMPT_VERSION` with it, then run `pnpm n8n:build` so the n8n
 edition gets the same prompt.
 

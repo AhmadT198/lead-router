@@ -128,6 +128,16 @@
     "isSpam": {
       "type": "boolean",
       "description": "True for unsolicited offers, scams, or messages that are not an inquiry"
+    },
+    "followups": {
+      "minItems": 3,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 600
+      },
+      "description": "Follow-ups for day 0, day 2 and day 5, in order"
     }
   },
   "required": [
@@ -143,7 +153,8 @@
     "score",
     "reason",
     "suggestedReply",
-    "isSpam"
+    "isSpam",
+    "followups"
   ],
   "additionalProperties": false
 }

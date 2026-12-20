@@ -9,7 +9,9 @@ declare global {
   }
 }
 
-export const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+// Local testing (NEXT_PUBLIC_TURNSTILE_TEST=1) uses Cloudflare's published always-pass test site key, which works on
+// localhost; the server then checks with the matching test secret (packages/service/src/limits.ts).
+export const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_TEST === "1" ? "1x00000000000000000000AA" : (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "");
 
 export function Turnstile({ onToken, onProblem }: { onToken: (t: string | null) => void; onProblem: (why: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);

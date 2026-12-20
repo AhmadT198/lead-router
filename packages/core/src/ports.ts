@@ -1,6 +1,7 @@
 // The edges of the system. The pipeline only talks to these; adapters (BullMQ or QStash, HubSpot or a mirror,
 // real Slack or the mock) are picked by configuration. Ports and adapters, so the demo and the scaled
 // deployment run the same pipeline code.
+import type { PromptRules } from "./prompt";
 import type { InboundMessage, LeadExtraction } from "./schema";
 
 export type JobName = "process-lead" | "crm-sync" | "send-followup";
@@ -22,7 +23,10 @@ export const systemClock: Clock = { now: () => new Date() };
 
 export interface Llm {
   /** Throws AiUnavailable when no model could answer. */
-  extract(msg: InboundMessage, scoringRules: string): Promise<{ value: LeadExtraction; model: string }>;
+  /** `usage` is the provider's reported token count, when it gives one (recording only; the pipeline ignores it). */
+  /** `liveMs` is set only on a replayed recording: how long the live model took when the answer was recorded. */
+  /** `rules`: the scoring and follow-up writing rules for this call (the tenant's, or a demo board's own). */
+  extract(msg: InboundMessage, rules: PromptRules): Promise<{ value: LeadExtraction; model: string; usage?: TokenUsage; liveMs?: number }>;
 }
 
 export interface Lock {
@@ -30,6 +34,8 @@ export interface Lock {
   acquire(keys: string[], opts?: { ttlMs?: number; waitMs?: number }): Promise<() => Promise<void>>;
 }
 export class LockBusy extends Error {}
+
+export type TokenUsage = { inputTokens?: number; outputTokens?: number };
 
 export interface TokenBucket {
   /** Waits until `n` tokens are available (shared across every worker), then takes them. */

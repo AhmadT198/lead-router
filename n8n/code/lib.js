@@ -116,7 +116,9 @@ export function userPrompt(m) {
 export const FOLLOWUP_DAYS = [0, 2, 5];
 /** Same texts as packages/core/src/followup.ts. */
 export function followupText(n, p) {
-  const SIGN = "– Pixel & Pine Studio";
+  const draft = ((p.followups || [])[n - 1] || "").trim();
+  if (draft) return draft;
+  const SIGN = "– Demo Studio";
   const first = (p.displayName || "").split(/\s+/)[0] || "there";
   if (n === 1) return (p.suggestedReply || "").trim() || "Thanks for reaching out! We'll be in touch shortly. " + SIGN;
   if (n === 2) return "Hi " + first + ", just checking in on your message about: " + p.need + " Would a short call this week work? " + SIGN;

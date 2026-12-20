@@ -2,7 +2,7 @@
 // Counters live in the shared Redis under REDIS_PREFIX. If a limit can't be checked, the answer is "no": a failed
 // check never lets a request through.
 import type { RedisLite } from "@lr/adapters";
-import { config } from "./config";
+import { config, isPublicDeploy } from "./config";
 
 export type Scope = "network" | "new-visitor" | "free-text" | "samples" | "budget";
 export class LimitedError extends Error {
@@ -91,9 +91,14 @@ export function clientIp(req: Request, env: Record<string, string | undefined> =
 }
 
 // ---------- Cloudflare Turnstile ----------
+/** Cloudflare's published always-pass test secret (developers.cloudflare.com/turnstile/troubleshooting/testing/). */
+export const TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA";
+/** Whether this deploy runs the bot check: always on a public deploy, locally only with the test switch. */
+export const humanCheckOn = () => isPublicDeploy(process.env) || config().NEXT_PUBLIC_TURNSTILE_TEST === "1";
+
 /** Without a secret configured (local) the check is skipped; a public deploy requires one (config.ts). */
 export async function humanCheck(token: unknown, ip?: string): Promise<"ok" | "failed" | "unavailable"> {
-  const secret = config().TURNSTILE_SECRET_KEY;
+  const secret = config().NEXT_PUBLIC_TURNSTILE_TEST === "1" ? TURNSTILE_TEST_SECRET : config().TURNSTILE_SECRET_KEY;
   if (!secret) return "ok";
   if (typeof token !== "string" || !token || token.length > 2048) return "failed";
   try {

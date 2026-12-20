@@ -1,17 +1,31 @@
 {
-  "promptVersion": "extract-v1",
+  "promptVersion": "extract-v3",
   "note": "Live model answers for the demo's sample messages, written by pnpm record:ai. AI_MODE=recorded replays them.",
+  "tokens": {
+    "counted": 8,
+    "of": 8,
+    "avgInput": 1454,
+    "avgOutput": 268,
+    "models": [
+      "google:gemini-3.5-flash-lite"
+    ]
+  },
   "entries": {
-    "2c24e6b804b6d78ce24546cdae89275e": {
-      "label": "F01",
+    "53817dfdaf163742ca4c921a4149196d": {
+      "label": "D01",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:15.685Z",
+      "recordedAt": "2026-12-20T04:30:59.970Z",
+      "ms": 1473,
+      "usage": {
+        "inputTokens": 1454,
+        "outputTokens": 285
+      },
       "value": {
-        "name": "Sara Khan",
+        "name": "Demo user 1",
         "company": null,
         "email": null,
         "phone": "15550100101",
-        "need": "Build a website chatbot for a dental clinic.",
+        "need": "Build a website chatbot for a dental clinic",
         "budget": {
           "amount": 2000,
           "currency": "USD"
@@ -20,41 +34,61 @@
         "urgency": "high",
         "language": "en",
         "score": 90,
-        "reason": "High score due to a clear project scope, specified budget within our range, and urgent timeline.",
-        "suggestedReply": "Hi Sara! We would love to help you build a chatbot for your dental clinic. Let's discuss your requirements—when would be a good time to chat? - Pixel & Pine Studio",
-        "isSpam": false
+        "reason": "High score due to a clear business need, stated budget meeting the threshold, and ASAP timeline.",
+        "suggestedReply": "Hello! Thank you for reaching out to Demo Studio, we would love to help you build a website chatbot for your dental clinic. Let's discuss your project details further to see how we can assist you. Best regards, Demo Studio.",
+        "isSpam": false,
+        "followups": [
+          "Thank you for reaching out to Demo Studio! We received your request regarding the dental clinic chatbot and will review the details to get back to you shortly.",
+          "Hi there, just following up to see if you would like to schedule a quick call this week to discuss your website chatbot project.",
+          "Hi, we wanted to check in one last time regarding the chatbot for your clinic; please let us know if you are still interested in moving forward. Best regards, Demo Studio."
+        ]
       }
     },
-    "f23103e7df1797a213fa4b759978ffc9": {
-      "label": "F08",
+    "4721221d5b21476669c265ff04e0c65f": {
+      "label": "D03",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:16.765Z",
+      "recordedAt": "2026-12-20T04:31:01.028Z",
+      "ms": 1058,
+      "usage": {
+        "inputTokens": 1455,
+        "outputTokens": 125
+      },
       "value": {
-        "name": "Promo",
+        "name": "Demo sender",
         "company": null,
         "email": null,
         "phone": "15550100999",
-        "need": "Social media followers promotion service",
+        "need": "Spam offering fake social media followers",
         "budget": null,
         "timeline": null,
         "urgency": "low",
         "language": "en",
         "score": 0,
-        "reason": "This is an unsolicited spam message offering fake followers, which has no relation to the business's web development and automation services.",
-        "suggestedReply": "Hi, we are not interested in this service. Thank you! - Pixel & Pine Studio",
-        "isSpam": true
+        "reason": "The message is an unsolicited promotional spam offer for followers and not a legitimate business inquiry.",
+        "suggestedReply": "",
+        "isSpam": true,
+        "followups": [
+          "",
+          "",
+          ""
+        ]
       }
     },
-    "f6eb14b03c8b77f6d23638b0a3bbfe29": {
-      "label": "F19",
+    "d57558c9dc09a54be0a12c8a46a26bc7": {
+      "label": "D04",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:18.116Z",
+      "recordedAt": "2026-12-20T04:31:02.230Z",
+      "ms": 1202,
+      "usage": {
+        "inputTokens": 1464,
+        "outputTokens": 315
+      },
       "value": {
-        "name": "Kenji Watanabe",
-        "company": "Watanabe Law",
-        "email": "kenji@watanabe-law.example",
+        "name": "Demo user 2",
+        "company": "Demo Law Firm",
+        "email": "demo.user2@law-firm.example",
         "phone": null,
-        "need": "The law firm needs client-intake automation connected to a CRM.",
+        "need": "Client-intake automation connected to CRM",
         "budget": {
           "amount": 12000,
           "currency": "USD"
@@ -63,115 +97,170 @@
         "urgency": "high",
         "language": "en",
         "score": 95,
-        "reason": "The lead has a clear business need, a strong budget well above the threshold, an urgent timeline of two weeks, and represents a real law firm.",
-        "suggestedReply": "Hello Kenji, thank you for reaching out to Pixel & Pine Studio! We would love to help Watanabe Law set up your client-intake automation and CRM integration. Let's schedule a brief call to discuss your workflow in detail. Best regards, Pixel & Pine Studio",
-        "isSpam": false
+        "reason": "High score due to a clear project need, a substantial stated budget of $12k, an urgent 2-week timeline, and a named business.",
+        "suggestedReply": "Hello Demo user 2, thank you for reaching out to Demo Studio! We would love to help you build your client-intake automation and connect it to your CRM. Let's schedule a quick call to discuss your requirements and how we can get started in two weeks. Signed, Demo Studio.",
+        "isSpam": false,
+        "followups": [
+          "Thank you for reaching out to Demo Studio about your client-intake automation and CRM project; we will review your request and get back to you shortly.",
+          "Hi Demo user 2, just checking in to see if you would like to schedule a quick call to discuss your automation needs in more detail.",
+          "We wanted to check in one last time regarding your project with Demo Studio, and our door remains open if you are still looking for support."
+        ]
       }
     },
-    "d8248488b7ab24eeffdebe3dda25245f": {
-      "label": "F03",
+    "5498612cc8c2c0e6a84d976be54ba5fd": {
+      "label": "D02",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:19.416Z",
+      "recordedAt": "2026-12-20T04:31:03.596Z",
+      "ms": 1366,
+      "usage": {
+        "inputTokens": 1477,
+        "outputTokens": 328
+      },
       "value": {
-        "name": "Sarah Khan",
-        "company": "Bright Smile Dental",
-        "email": "sarah@brightsmile-dental.example",
+        "name": "Demo user 1",
+        "company": "Demo Dental Clinic",
+        "email": "demo.user1@dental-clinic.example",
         "phone": "+1 (555) 010-0101",
-        "need": "Build a chatbot to book appointments and answer insurance questions for three dental clinics.",
+        "need": "They want a chatbot to book appointments and answer insurance questions for their three dental clinic locations.",
         "budget": null,
         "timeline": null,
         "urgency": "medium",
         "language": "en",
-        "score": 80,
-        "reason": "High-intent lead with a clear business need for multiple clinics, though no budget or specific timeline was stated yet.",
-        "suggestedReply": "Hi Sarah, thanks for following up! We'd love to help Bright Smile Dental set up a custom chatbot for your clinics. Could we schedule a quick call this week to discuss your requirements in more detail? Best, Pixel & Pine Studio",
-        "isSpam": false
+        "score": 78,
+        "reason": "The lead represents a named multi-location business with a clear, specific project for booking and support automation, though no budget or timeline was stated.",
+        "suggestedReply": "Hello, thank you for reaching out to Demo Studio! We would love to help you build a chatbot that handles appointment bookings and insurance questions across your three locations. Let's discuss your project details further to see how we can assist. — Demo Studio",
+        "isSpam": false,
+        "followups": [
+          "Thank you for reaching out to Demo Studio about your chatbot project for Demo Dental Clinic! We are reviewing your requirements and will be in touch shortly to discuss how we can help you streamline appointment booking and insurance questions.",
+          "Just checking in to see if you had any initial questions about our chatbot solutions, and whether you'd be open to a brief call this week to discuss your three locations.",
+          "I wanted to check in one last time regarding your chatbot inquiry; whenever you are ready to move forward, we are here to help Demo Dental Clinic."
+        ]
       }
     },
-    "a551625fbc7147154db0456eeef7cfcc": {
-      "label": "F11",
+    "2b9ef6669cb0f1b813656174ae2c396d": {
+      "label": "D05",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:20.779Z",
+      "recordedAt": "2026-12-20T04:31:04.727Z",
+      "ms": 1131,
+      "usage": {
+        "inputTokens": 1459,
+        "outputTokens": 261
+      },
       "value": {
-        "name": "Diego Fernández",
-        "company": "Café Luna",
-        "email": "diego@cafe-luna.example",
+        "name": "Demo user 3",
+        "company": "Demo Café",
+        "email": "demo.user3@cafe.example",
         "phone": null,
-        "need": "They want a WhatsApp chatbot for taking orders.",
+        "need": "Build a WhatsApp chatbot for taking orders",
         "budget": {
           "amount": 1500,
           "currency": "USD"
         },
-        "timeline": "el próximo mes",
+        "timeline": "para el mes que viene",
         "urgency": "medium",
         "language": "es",
         "score": 90,
-        "reason": "Strong fit with a clear project, specified budget of 1,500 USD, timeline within a month, and a named business.",
-        "suggestedReply": "¡Hola Diego! Qué gran idea implementar un chatbot de WhatsApp para Café Luna. Nos encantaría ayudarte con esto; ¿podríamos agendar una breve llamada esta semana para conocer más detalles? Saludos, Pixel & Pine Studio.",
-        "isSpam": false
+        "reason": "High score due to a clear project need, a stated budget meeting criteria, a near-term timeline, and a named business.",
+        "suggestedReply": "¡Hola Demo Café! Con gusto podemos ayudarles a desarrollar su chatbot de WhatsApp para la toma de pedidos. ¿Les gustaría que agendemos una breve llamada para conocer más detalles? Saludos, Demo Studio.",
+        "isSpam": false,
+        "followups": [
+          "¡Hola! Gracias por escribirnos a Demo Studio, revisaremos tu solicitud y te contactaremos pronto.",
+          "Hola Demo Café, queríamos saber si tienen alguna pregunta sobre el desarrollo de su chatbot para WhatsApp.",
+          "Hola, este es nuestro último mensaje por ahora, pero las puertas siguen abiertas en Demo Studio cuando estén listos."
+        ]
       }
     },
-    "a4ffa9f5eda75b9fafa615bc1279af10": {
-      "label": "F04",
+    "eb8bc966f8acc098c0b80e7b4f94a39d": {
+      "label": "D06",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:22.140Z",
+      "recordedAt": "2026-12-20T04:31:06.084Z",
+      "ms": 1356,
+      "usage": {
+        "inputTokens": 1459,
+        "outputTokens": 299
+      },
       "value": {
-        "name": "Marco Rossi",
-        "company": "Rossi Realty",
-        "email": "marco@rossi-realty.example",
+        "name": "Demo user 4",
+        "company": "Demo Realty",
+        "email": "demo.user4@realty.example",
         "phone": null,
-        "need": "A lead-capture website for a real estate agency.",
+        "need": "Build a lead-capture website for a real estate agency",
         "budget": {
           "amount": 5000,
           "currency": "EUR"
         },
-        "timeline": "Q1",
+        "timeline": "next quarter",
         "urgency": "medium",
         "language": "en",
-        "score": 90,
-        "reason": "Strong fit due to a clear project type, a healthy budget of €5,000, a Q1 timeline, and a named business.",
-        "suggestedReply": "Hello Marco, thank you for reaching out to Pixel & Pine Studio! We would love to help you build a lead-capture website for Rossi Realty. Let's set up a quick call next week to discuss your vision and goals for Q1. Best, Pixel & Pine Studio",
-        "isSpam": false
+        "score": 85,
+        "reason": "High score because it is a clear agency project with a named business, a healthy budget of €5,000, and a timeline within next quarter.",
+        "suggestedReply": "Hello and thank you for reaching out to Demo Studio! We would love to help you build a lead-capture website for Demo Realty. Let's schedule a brief call to discuss your project and next steps. Best regards, Demo Studio",
+        "isSpam": false,
+        "followups": [
+          "Hello! Thank you for reaching out to Demo Studio regarding your new lead-capture website; we are reviewing your project details and will be in touch shortly.",
+          "Hi there, just following up to see if you have any questions or if you'd like to schedule a quick call to discuss your real estate website further.",
+          "We wanted to check in one last time and leave the door open should you still need help with your lead-capture website."
+        ]
       }
     },
-    "077580a3e7aa55594f8e6579843ac2d7": {
-      "label": "F18",
+    "e64a7bf2f9eda255f72ccfc606229c6c": {
+      "label": "D07",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:23.421Z",
+      "recordedAt": "2026-12-20T04:31:07.514Z",
+      "ms": 1430,
+      "usage": {
+        "inputTokens": 1433,
+        "outputTokens": 294
+      },
       "value": {
-        "name": "Ana",
+        "name": "Demo user 5",
         "company": null,
-        "email": "ana.k@mailbox.example",
+        "email": "demo.user5@mailbox.example",
         "phone": null,
-        "need": "Inquiry about pricing for building a website.",
+        "need": "They want to know the cost of building a website.",
         "budget": null,
         "timeline": null,
         "urgency": "low",
         "language": "en",
-        "score": 35,
-        "reason": "The message is a very brief inquiry about website pricing with no budget or timeline provided, making it a weak lead.",
-        "suggestedReply": "Hi Ana, thanks for reaching out to Pixel & Pine Studio! We would love to learn more about your website needs to provide a proper estimate. Could you share a bit more about your project and goals?",
-        "isSpam": false
+        "score": 50,
+        "reason": "The lead has a clear need for a website, but lacks budget, timeline, and a named business, resulting in a moderate score.",
+        "suggestedReply": "Hi Demo user 5, thanks for reaching out! Website costs vary depending on your specific needs and features, and we'd love to learn more about your project to give you an accurate estimate. Would you be open to a quick call to discuss the details? Best, Demo Studio",
+        "isSpam": false,
+        "followups": [
+          "Hi Demo user 5, thanks for your message about a website! We'll review your request and get back to you shortly with more information. Best, Demo Studio",
+          "Hi Demo user 5, just following up to see if you'd like to jump on a quick call to discuss your website project. Best, Demo Studio",
+          "Hi Demo user 5, I'm checking in one last time to leave the door open if you still need help with a website. Best, Demo Studio"
+        ]
       }
     },
-    "1461d0cbd5f2a53f16758b5640b44280": {
+    "2ce08e5285b5674d767b033b23501f82": {
       "label": "reply",
       "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-14T04:40:27.639Z",
+      "recordedAt": "2026-12-20T04:31:08.566Z",
+      "ms": 1052,
+      "usage": {
+        "inputTokens": 1428,
+        "outputTokens": 237
+      },
       "value": {
         "name": null,
         "company": null,
         "email": null,
         "phone": null,
-        "need": "Schedule a call to discuss a project tomorrow at 10 AM.",
+        "need": "Wants to schedule a call to discuss the project further.",
         "budget": null,
-        "timeline": "Tomorrow at 10",
+        "timeline": "tomorrow at 10",
         "urgency": "high",
         "language": "en",
-        "score": 40,
-        "reason": "The message is a follow-up to schedule a meeting, but lacks specifics on the project, company, or budget.",
-        "suggestedReply": "Hello! Tomorrow at 10 AM works for us—looking forward to speaking with you. Best, Pixel & Pine Studio",
-        "isSpam": false
+        "score": 60,
+        "reason": "The message is a positive follow-up agreeing to a conversation, but lacks explicit project details, budget, and contact info in this specific snippet.",
+        "suggestedReply": "Hello! Yes, tomorrow at 10 works for us. Looking forward to speaking with you soon. - Demo Studio",
+        "isSpam": false,
+        "followups": [
+          "Thanks for getting back to me! We're reviewing your request and will follow up shortly. - Demo Studio",
+          "Hi there, just checking in to see if you have any questions or if you'd like to schedule a quick call. - Demo Studio",
+          "We're still here if you'd like to chat further about your project whenever you're ready. - Demo Studio"
+        ]
       }
     }
   }

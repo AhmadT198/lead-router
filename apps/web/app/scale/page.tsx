@@ -1,80 +1,192 @@
 import type { Metadata } from "next";
+import { BURST, HUBSPOT_BUDGET, HUBSPOT_LIMIT, KILL, MEASURED_ON, RUNS } from "../_site/proof";
+import { PageHead, SectionHead } from "../_site/PageHead";
 
 export const metadata: Metadata = { title: "Load tests" };
 
-// From load/results.md: one `pnpm load:all` run on 2026-12-10, one development machine. Counts come from the database.
-const RUNS = [
-  { run: "Throughput, 1 worker", load: "50/s for 60 s", requests: "3,000", intake: "7.9 ms", p50: "64.0 s", p95: "122.6 s", done: "189.9 s", hubspot: "540", peak: "30" },
-  { run: "Throughput, 2 workers", load: "50/s for 60 s", requests: "3,000", intake: "8.8 ms", p50: "20.8 s", p95: "40.7 s", done: "102.9 s", hubspot: "489", peak: "57" },
-  { run: "Throughput, 4 workers", load: "50/s for 60 s", requests: "3,000", intake: "7.5 ms", p50: "0.64 s", p95: "0.86 s", done: "60.7 s", hubspot: "543", peak: "91" },
-  { run: "Burst, 4 workers", load: "1,000 in 10 s", requests: "1,000", intake: "23.3 ms", p50: "2.97 s", p95: "5.04 s", done: "15.2 s", hubspot: "138", peak: "91" },
-  { run: "Burst, one worker killed at 5 s", load: "1,000 in 10 s", requests: "1,000", intake: "25.6 ms", p50: "3.96 s", p95: "7.94 s", done: "26.3 s", hubspot: "138", peak: "81" },
-];
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 export default function Scale() {
   return (
-    <div className="max-w-[1000px]">
-      <h1 className="text-[1.875rem] font-semibold leading-tight tracking-[-0.02em]">Load tests: 1,000 leads, a worker killed, nothing lost</h1>
-      <p className="mt-3 text-base leading-relaxed text-muted">
-        Five runs with k6 against the production edition on one development machine, on 10 December 2026. Every run passed all
-        checks: 0 lost, 0 duplicated, 0 HubSpot 429s, 0 dead letters, and one day-0 follow-up per contact, never two.
-      </p>
+    <>
+      <PageHead title="1,000 leads in 10 seconds, a worker killed halfway, nothing lost">
+        <p>
+          Five runs with k6 against the production edition on one development machine, on {MEASURED_ON}. Every run passed every
+          check: 0 lost, 0 duplicated, 0 HubSpot 429s, 0 dead letters, and one day-0 follow-up per contact, never two.
+        </p>
+      </PageHead>
 
-      <h2 className="mt-10 text-xl font-semibold">Results</h2>
-      <div className="mt-3 overflow-x-auto rounded-panel border border-line" tabIndex={0} role="region" aria-label="Results table, scrolls sideways on small screens">
-        <table className="tabular w-full min-w-[760px] border-collapse bg-surface text-sm">
-          <caption className="sr-only">Load test results by run</caption>
-          <thead className="bg-surface-2 text-left text-xs text-muted">
-            <tr>
-              <th scope="col" className="px-3 py-2 font-medium">Run</th>
-              <th scope="col" className="px-3 py-2 font-medium">Traffic</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Intake p95</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Lead time p50 / p95</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">All done after</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">HubSpot requests (peak per 10 s)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {RUNS.map((r, i) => (
-              <tr key={r.run} className={`border-t border-line ${i === RUNS.length - 1 ? "font-medium" : ""}`}>
-                <th scope="row" className="px-3 py-2 text-left font-medium">{r.run}</th>
-                <td className="px-3 py-2 text-muted">{r.load}</td>
-                <td className="px-3 py-2 text-right">{r.intake}</td>
-                <td className="px-3 py-2 text-right">{r.p50} / {r.p95}</td>
-                <td className="px-3 py-2 text-right">{r.done}</td>
-                <td className="px-3 py-2 text-right">{r.hubspot} ({r.peak})</td>
+      <div className="wrap pb-16 pt-12">
+        <SectionHead>Where a burst&apos;s 1,000 requests ended up</SectionHead>
+        <Ledger />
+
+        <SectionHead id="hubspot">HubSpot never went over its limit</SectionHead>
+        <p className="mt-3 max-w-[68ch] text-muted">
+          HubSpot allows {HUBSPOT_LIMIT} requests in any 10 seconds. The workers share one budget of {HUBSPOT_BUDGET} in Redis, so the
+          busiest 10 seconds of each run stayed under the limit, and the mock HubSpot never had to answer with a 429.
+        </p>
+        <HubspotChart />
+
+        <SectionHead id="kill">A worker killed mid-burst changed nothing but the time</SectionHead>
+        <p className="mt-3 max-w-[68ch] text-muted">
+          {KILL.killAtS} seconds into a burst, one of the four workers got SIGKILL with {KILL.inFlight} leads waiting on the model. Their
+          job locks expired after {KILL.lockS} s, the other workers took them over and skipped any step already finished. The run
+          ended with the same {fmt(BURST.messages)} messages and {fmt(BURST.contacts)} contacts as the run without a kill.
+        </p>
+        <KillTimeline />
+
+        <SectionHead id="results">Every run</SectionHead>
+        <div className="mt-4 overflow-x-auto rounded-panel border border-line" tabIndex={0} role="region" aria-label="Results table, scrolls sideways on small screens">
+          <table className="tabular w-full min-w-[760px] border-collapse bg-surface text-sm">
+            <caption className="sr-only">Load test results by run</caption>
+            <thead className="bg-surface-2 text-left text-xs text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-semibold">Run</th>
+                <th scope="col" className="px-3 py-2 font-semibold">Traffic</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Intake p95</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Lead time p50 / p95</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">All done after</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">HubSpot requests (peak per 10 s)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {RUNS.map((r) => (
+                <tr key={r.run} className="border-t border-line">
+                  <th scope="row" className="px-3 py-2 text-left font-semibold">{r.run}</th>
+                  <td className="px-3 py-2 text-muted">{r.load}</td>
+                  <td className="num px-3 py-2 text-right">{r.intake}</td>
+                  <td className="num px-3 py-2 text-right">{r.p50} / {r.p95}</td>
+                  <td className="num px-3 py-2 text-right">{r.done}</td>
+                  <td className="num px-3 py-2 text-right">{r.hubspot} ({r.peak})</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted">
+          <li><strong className="font-semibold text-text">Lead time</strong> runs from the message being stored to the pipeline finishing.</li>
+          <li>Each burst is {fmt(BURST.contacts)} people, {BURST.secondChannel} of them writing again on a second channel, plus {BURST.resends} exact re-sends.</li>
+        </ul>
+
+        <SectionHead>What the numbers say</SectionHead>
+        <ul className="mt-4 max-w-[72ch] list-disc space-y-3 pl-5 leading-relaxed">
+          <li>Workers scale until they keep up with traffic. One finishes about 16 leads a second, two about 29, and four keep pace with 50 a second with lead times under one second.</li>
+          <li>Intake stays fast whatever the workers do. The webhook only stores the message and queues a job, so its p95 stayed between 8 and 26 ms while thousands of jobs waited.</li>
+          <li>HubSpot is the next limit. At 50 leads a second the sync reached its budget; leads kept finishing, and the CRM batches grew (up to 100 contacts in 3 requests) instead of crossing the limit.</li>
+        </ul>
+
+        <SectionHead>The dashboard during the run</SectionHead>
+        <figure className="mt-4">
+          <img src="/img/grafana-load.png" width={1719} height={738} loading="lazy" alt="Grafana dashboard during the load tests: 11 thousand leads processed, 304 duplicates caught, HubSpot peak 90 per 10 seconds, 0 HubSpot 429s, 0 dead letters, 4 peak workers, and charts of leads per second by tier and messages received per second." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 text-sm text-muted">Grafana, local time (UTC+2). Its stat panels are Prometheus estimates; the counts above come from the database.</figcaption>
+        </figure>
+
+        <SectionHead>How it was run</SectionHead>
+        <p className="mt-4 max-w-[72ch] leading-relaxed text-muted">
+          The model and HubSpot were the mock server. The mock model answers after 300 to 800 ms, about what a hosted model takes, and the
+          mock HubSpot enforces the real limit with 429s above it. Postgres 17, Redis 7 and the workers ran in Docker on the same machine.
+          Not covered: the real HubSpot and a real model, more than 4 workers, more than one web process, and the QStash backend under load.
+          Scripts and the full write-up are in <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router/tree/main/load">load/</a> on GitHub.
+        </p>
       </div>
-      <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted">
-        <li><strong className="font-medium text-text">Lead time</strong> runs from the message being stored to the pipeline finishing.</li>
-        <li>Each burst is 850 people, 75 of them writing again on a second channel, plus 75 exact re-sends. It must end with 925 messages and 850 contacts.</li>
-        <li>HubSpot allows 100 requests per rolling 10 s. The workers share a budget of 90 in Redis.</li>
-      </ul>
+    </>
+  );
+}
 
-      <h2 className="mt-10 text-xl font-semibold">What the numbers say</h2>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-base leading-relaxed">
-        <li>Workers scale until they keep up with traffic. One finishes about 16 leads a second, two about 29, and four keep pace with 50 a second with lead times under one second.</li>
-        <li>Intake stays fast whatever the workers do. The webhook only stores the message and queues a job, so its p95 stayed between 8 and 26 ms while thousands of jobs waited.</li>
-        <li>HubSpot is the next limit. At 50 leads a second the sync reached its budget; leads kept finishing, and the CRM batches grew (up to 100 contacts in 3 requests) instead of crossing the limit.</li>
-        <li>The killed worker got SIGKILL mid-burst, with 10 leads waiting on the model. Their job locks expired after 15 s, the other workers took them over and skipped any step already finished. The run ended with the same counts as the one without a kill, 11 s later.</li>
-      </ul>
+/** The burst as a route: requests in, messages kept, contacts made, nothing left over. */
+function Ledger() {
+  const stations = [
+    { n: fmt(BURST.requests), label: "requests sent", note: "in 10 seconds" },
+    { n: fmt(BURST.messages), label: "messages stored", note: `${BURST.resends} exact re-sends ignored` },
+    { n: fmt(BURST.contacts), label: "contacts", note: `${BURST.secondChannel} people merged across channels` },
+    { n: "0", label: "lost or doubled", note: "0 dead letters, 0 duplicate creates in HubSpot" },
+  ];
+  return (
+    <ol className="mt-6 grid gap-y-6 sm:grid-cols-2 lg:grid-cols-4" aria-label="A burst, step by step">
+      {stations.map((s, i) => (
+        <li key={s.label} className="relative pr-6">
+          <div className="flex items-center" aria-hidden>
+            <span className={`block size-3 rounded-full ${i === stations.length - 1 ? "bg-good" : "bg-chart"}`} />
+            {i < stations.length - 1 && <span className="ml-1 hidden h-[2px] flex-1 bg-chart lg:block" />}
+          </div>
+          <p className="display mt-3 text-[2.5rem] leading-none">{s.n}</p>
+          <p className="mt-1 font-semibold">{s.label}</p>
+          <p className="text-sm text-muted">{s.note}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
-      <h2 className="mt-10 text-xl font-semibold">The dashboard during the run</h2>
-      <figure className="mt-3">
-        <img src="/img/grafana-load.png" width={1719} height={738} alt="Grafana dashboard during the load tests: 11 thousand leads processed, 304 duplicates caught, HubSpot peak 90 per 10 seconds, 0 HubSpot 429s, 0 dead letters, 4 peak workers, and charts of leads per second by tier and messages received per second." className="h-auto w-full rounded-panel border border-line" />
-        <figcaption className="mt-2 text-sm text-muted">Grafana, local time (UTC+2). Its stat panels are Prometheus estimates; the table&apos;s counts come from the database.</figcaption>
-      </figure>
+/** Peak HubSpot requests in any 10 s, per run, against the budget (90) and the limit (100). One series, so no legend. */
+function HubspotChart() {
+  const max = 110;
+  const pct = (v: number) => `${(v / max) * 100}%`;
+  return (
+    <figure className="mt-6 max-w-[880px]">
+      <div className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)] gap-x-4 max-sm:grid-cols-1">
+        <div className="max-sm:hidden" />
+        <div className="relative h-11 text-xs text-muted sm:h-6" aria-hidden>
+          <span className="absolute -translate-x-full whitespace-nowrap pr-1.5 font-semibold" style={{ left: pct(HUBSPOT_BUDGET) }}>Budget {HUBSPOT_BUDGET}</span>
+          <span className="absolute -translate-x-full whitespace-nowrap pr-1.5 font-semibold text-danger max-sm:top-5 sm:translate-x-0 sm:pl-1.5 sm:pr-0" style={{ left: pct(HUBSPOT_LIMIT) }}>Limit {HUBSPOT_LIMIT}</span>
+        </div>
+        {RUNS.map((r) => (
+          <div key={r.run} className="contents">
+            <p className="py-2 text-sm leading-5 max-sm:pb-0">{r.run}</p>
+            <div className="relative py-2">
+              <span aria-hidden className="absolute inset-y-0 border-l border-dashed border-line-strong" style={{ left: pct(HUBSPOT_BUDGET) }} />
+              <span aria-hidden className="absolute inset-y-0 border-l-2 border-danger" style={{ left: pct(HUBSPOT_LIMIT) }} />
+              <div className="flex h-5 items-center gap-2">
+                <span className="block h-3.5 rounded-r-[4px] bg-chart" style={{ width: pct(r.peak) }} title={`${r.run}: peak ${r.peak} requests in 10 s`} />
+                <span className="num text-sm font-semibold">{r.peak}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <figcaption className="mt-3 text-sm text-muted">
+        Busiest 10 seconds of HubSpot traffic per run, as counted by the mock HubSpot. The one request above our budget of {HUBSPOT_BUDGET} is the gap
+        between taking a slot in Redis and the request reaching HubSpot.
+      </figcaption>
+    </figure>
+  );
+}
 
-      <h2 className="mt-10 text-xl font-semibold">How it was run</h2>
-      <p className="mt-3 text-base leading-relaxed text-muted">
-        The model and HubSpot were the mock server. The mock model answers after 300 to 800 ms, about what a hosted model takes, and the
-        mock HubSpot enforces the real limit with 429s above it. Postgres 17, Redis 7 and the workers ran in Docker on the same machine.
-        Not covered: the real HubSpot and a real model, more than 4 workers, more than one web process, and the QStash backend under load.
-        Scripts and the full write-up are in <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router/tree/main/load">load/</a> on GitHub.
-      </p>
-    </div>
+/** Two bursts on one time axis: without a kill, and with a worker killed at 5 s. */
+function KillTimeline() {
+  const span = 34; // room after the last bar for its label
+  const pct = (s: number) => `${(s / span) * 100}%`;
+  const rows = [
+    { label: "No kill", done: KILL.baselineDoneS, kill: false },
+    { label: "One worker killed", done: KILL.doneS, kill: true },
+  ];
+  return (
+    <figure className="mt-6 max-w-[880px]">
+      <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-x-4 gap-y-4 max-sm:grid-cols-1 max-sm:gap-y-1">
+        {rows.map((r) => (
+          <div key={r.label} className="contents">
+            <p className="text-sm font-semibold max-sm:mt-3">{r.label}</p>
+            <div className="relative h-10">
+              <span className="absolute left-0 top-3 block h-3.5 rounded-r-[4px] bg-chart" style={{ width: pct(r.done) }} title={`${r.label}: all done after ${r.done} s`} />
+              {r.kill && (
+                <>
+                  <span aria-hidden className="absolute top-1 block h-8 border-l-2 border-amber" style={{ left: pct(KILL.killAtS) }} />
+                  <span aria-hidden className="absolute top-[2.125rem] block h-[2px] bg-amber" style={{ left: pct(KILL.killAtS), width: pct(KILL.lockS) }} />
+                </>
+              )}
+              <span className="num absolute top-2.5 whitespace-nowrap pl-2 text-sm font-semibold" style={{ left: pct(r.done) }}>{r.done} s</span>
+            </div>
+          </div>
+        ))}
+        <div className="max-sm:hidden" />
+        <div className="relative h-5 text-xs text-muted" aria-hidden>
+          {[0, 10, 20, 30].map((t) => <span key={t} className="num absolute -translate-x-1/2 whitespace-nowrap first:translate-x-0" style={{ left: pct(t) }}>{t} s</span>)}
+        </div>
+      </div>
+      <figcaption className="mt-3 text-sm text-muted">
+        All leads done after {KILL.baselineDoneS} s without a kill and {KILL.doneS} s with one. The amber mark is the kill at {KILL.killAtS} s; the
+        line after it is the {KILL.lockS} s lock expiry, plus up to 10 s until the next stall check.
+      </figcaption>
+    </figure>
   );
 }
