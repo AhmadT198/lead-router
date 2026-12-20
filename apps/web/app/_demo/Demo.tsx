@@ -21,7 +21,10 @@ const REVEAL_MS = 250;
 type Failure = { ok?: boolean; error?: string; code?: string };
 async function call<T>(path: string, body?: unknown): Promise<T & Failure> {
   const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return (await r.json()) as T & Failure;
+  const data = (await r.json().catch(() => null)) as (T & Failure) | null;
+  // A server error with no body of its own still says what happened, never an empty alert.
+  if (!r.ok && !data?.error) return { ...(data ?? {}), ok: false, error: `Something went wrong on our side (error ${r.status}). Please try again.` } as T & Failure;
+  return (data ?? { ok: false, error: "The answer couldn't be read. Please try again." }) as T & Failure;
 }
 
 

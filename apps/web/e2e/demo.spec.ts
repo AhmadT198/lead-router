@@ -108,7 +108,7 @@ test("Auto-send: follow-ups go out on their day without approval, and one can be
   await page.goto("/");
   await rulesTab(page).click();
   await page.getByRole("radio", { name: "Auto-send" }).click();
-  await expect(page.getByText("Auto-send is on.")).toBeVisible();
+  await expect(page.getByText("Auto-send is on.")).toBeVisible({ timeout: 15_000 }); // a new visitor's first action waits for the bot check's token
   await expect(page.getByRole("radio", { name: "Auto-send" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("tab", { name: "Send a lead" }).click();
   await page.getByRole("tab", { name: "Web form" }).click();

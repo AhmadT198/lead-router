@@ -434,13 +434,23 @@ export const demoResetPost = (req: Request) => withSandbox(req, async (sb) => {
 
 export async function clearSandbox(sandboxId: string) {
   if (!sandboxId) throw new Error("refusing to clear the non-demo data");
-  await db().$transaction([
-    db().inboundMessage.deleteMany({ where: { sandboxId } }), // leads and steps cascade
-    db().contact.deleteMany({ where: { sandboxId } }), // follow-ups cascade
-    db().outbox.deleteMany({ where: { sandboxId } }),
-    db().crmMirror.deleteMany({ where: { sandboxId } }),
-    db().sandbox.deleteMany({ where: { id: sandboxId } }),
-  ]);
+  // Start over while a lead is still running races the worker's writes on the same rows, and Postgres may end one of
+  // them as a deadlock (Prisma P2034). Clearing is safe to repeat, so try again rather than answer 500.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db().$transaction([
+        db().inboundMessage.deleteMany({ where: { sandboxId } }), // leads and steps cascade
+        db().contact.deleteMany({ where: { sandboxId } }), // follow-ups cascade
+        db().outbox.deleteMany({ where: { sandboxId } }),
+        db().crmMirror.deleteMany({ where: { sandboxId } }),
+        db().sandbox.deleteMany({ where: { id: sandboxId } }),
+      ]);
+      return;
+    } catch (e) {
+      if (attempt >= 5 || !(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034")) throw e;
+      await new Promise((r) => setTimeout(r, 50 * attempt + Math.random() * 50));
+    }
+  }
 }
 
 // ---------- POST /api/cron/cleanup ----------

@@ -5,9 +5,9 @@
 //   - the full script three times in a row gives the same board each time
 //   - random orders of actions (fixed seeds) keep the board's rules after every step
 // DEMO_FLOW_SEQS=200 runs more random sequences than the default 40.
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { InboundMessage, LeadExtraction } from "@lr/core";
-import { closeDb, db } from "@lr/db";
+import { closeDb, db, Prisma } from "@lr/db";
 import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
 import {
   closeDeps, closeQueue, clearSandbox, demoFollowupPost, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoSkipPost, demoStateGet, runLead,
@@ -240,6 +240,41 @@ describe("Start over", () => {
     expect((await runLead(result.messageId)).outcome).toBe("missing"); // what a retry of the job sees
     await expectNoRows(cookie);
     expect((await state(fresh)).contacts).toEqual([]);
+  });
+
+  it("a deadlock against the worker's writes is retried, not answered with a 500", async () => {
+    const { cookie } = await send("D01");
+    const tx = db().$transaction.bind(db());
+    let calls = 0;
+    const spy = vi.spyOn(db(), "$transaction").mockImplementation(((arg: never) => {
+      if (++calls === 1) return Promise.reject(new Prisma.PrismaClientKnownRequestError("Transaction failed due to a write conflict or a deadlock", { code: "P2034", clientVersion: "test" }));
+      return tx(arg);
+    }) as never);
+    try {
+      const r = await demoResetPost(post("reset", {}, cookie));
+      cookieOf(r);
+      expect(r.status).toBe(200);
+      expect(calls).toBeGreaterThanOrEqual(2);
+    } finally { spy.mockRestore(); }
+    await expectNoRows(cookie);
+  });
+
+  it("racing the worker's writes at every point of a run, it always answers 200 and leaves no rows", async () => {
+    // CI caught a reset that met the worker's writes on the same rows: Postgres ended it as a deadlock, and the page got
+    // a 500. Fire the reset at a spread of moments into the run so it lands on different steps.
+    for (let round = 0; round < 25; round++) {
+      const s = byId.get(round % 2 ? "D01" : "D04")!;
+      const r = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: s.message.channel, presetId: s.id }));
+      const cookie = cookieOf(r)!;
+      const { result } = (await r.json()) as { result: { messageId: string } };
+      const run = runLead(result.messageId).catch(() => undefined);
+      await new Promise((ok) => setTimeout(ok, round * 2));
+      const res = await demoResetPost(post("reset", {}, cookie));
+      cookieOf(res);
+      await run;
+      expect(res.status, `round ${round}`).toBe(200);
+      await expectNoRows(cookie);
+    }
   });
 });
 
