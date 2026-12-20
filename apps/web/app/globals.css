@@ -140,6 +140,8 @@ html {
   background: var(--paper);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+  /* No rubber-band at the page edges: pulling past the top would show the paper colour above the dark header. */
+  overscroll-behavior-y: none;
 }
 body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
 a, button, summary, [role="tab"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

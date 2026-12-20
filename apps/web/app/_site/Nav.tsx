@@ -6,7 +6,7 @@ const LINKS = [
   { href: "/", label: "Demo" },
   { href: "/scale", label: "Load tests" },
   { href: "/n8n", label: "n8n edition" },
-  { href: "/admin", label: "Admin" },
+  // /admin is the owner's page (token sign-in), so it stays out of the visitors' menu.
 ];
 
 /** Sits on the ink field. The current page carries a lit underline, like the lit segment of the route. */
