@@ -459,5 +459,22 @@ export async function cleanupSandboxes(o: { olderThanMs?: number; now?: Date; li
   const cutoff = new Date((o.now ?? new Date()).getTime() - (o.olderThanMs ?? 86_400_000));
   const old = await db().sandbox.findMany({ where: { lastSeenAt: { lt: cutoff } }, select: { id: true }, take: o.limit ?? 500, orderBy: { lastSeenAt: "asc" } });
   for (const { id } of old) if (id) await clearSandbox(id);
+  await sweepOrphans({ olderThanMs: o.olderThanMs, now: o.now });
   return old.length;
+}
+
+/**
+ * Outbox and CRM-copy rows whose board is gone. Nothing in the database ties them to a board, so a worker that was
+ * still running when its board was cleared (Start over mid-run) can write one just after the clear. Demo rows only:
+ * the real tenant's rows have sandboxId "". Returns how many went.
+ */
+export async function sweepOrphans(o: { olderThanMs?: number; now?: Date } = {}) {
+  const cutoff = new Date((o.now ?? new Date()).getTime() - (o.olderThanMs ?? 86_400_000));
+  const outbox = await db().$executeRaw`
+    DELETE FROM "Outbox" o WHERE o."sandboxId" <> '' AND o."createdAt" < ${cutoff}
+      AND NOT EXISTS (SELECT 1 FROM "Sandbox" s WHERE s.id = o."sandboxId")`;
+  const mirror = await db().$executeRaw`
+    DELETE FROM "CrmMirror" m WHERE m."sandboxId" <> '' AND m."updatedAt" < ${cutoff}
+      AND NOT EXISTS (SELECT 1 FROM "Sandbox" s WHERE s.id = m."sandboxId")`;
+  return outbox + mirror;
 }

@@ -10,7 +10,7 @@ import type { InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db, Prisma } from "@lr/db";
 import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
 import {
-  closeDeps, closeQueue, clearSandbox, demoFollowupPost, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoSkipPost, demoStateGet, runLead,
+  closeDeps, closeQueue, clearSandbox, sweepOrphans, demoFollowupPost, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoSkipPost, demoStateGet, runLead,
   SANDBOX_COOKIE, setDeps,
 } from "../src";
 
@@ -242,6 +242,15 @@ describe("Start over", () => {
     expect((await state(fresh)).contacts).toEqual([]);
   });
 
+  it("the orphan sweep leaves a live board's rows alone", async () => {
+    const { cookie } = await send("D01");
+    const before = await db().outbox.count({ where: { sandboxId: cookie } });
+    expect(before).toBeGreaterThan(0);
+    await sweepOrphans({ olderThanMs: 0, now: new Date(Date.now() + 1000) });
+    expect(await db().outbox.count({ where: { sandboxId: cookie } })).toBe(before);
+    expect((await state(cookie)).contacts).toHaveLength(1);
+  });
+
   it("a deadlock against the worker's writes is retried, not answered with a 500", async () => {
     const { cookie } = await send("D01");
     const tx = db().$transaction.bind(db());
@@ -273,6 +282,9 @@ describe("Start over", () => {
       cookieOf(res);
       await run;
       expect(res.status, `round ${round}`).toBe(200);
+      // A run that was past its last check can still queue one outbox row just after the clear; the nightly sweep
+      // removes rows whose board is gone.
+      await sweepOrphans({ olderThanMs: 0, now: new Date(Date.now() + 1000) });
       await expectNoRows(cookie);
     }
   });
