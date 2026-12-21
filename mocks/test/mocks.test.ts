@@ -51,13 +51,13 @@ describe("mock HubSpot", () => {
       payload: { inputs: [{ id: "+15550100101", idProperty: "lr_key", properties: props }] },
     });
     expect((await upsert({ firstname: "Sara" })).json().results[0].new).toBe(true);
-    expect((await upsert({ email: "sarah@x.example" })).json().results[0].new).toBe(false);
+    expect((await upsert({ email: "sarah@x.example.com" })).json().results[0].new).toBe(false);
     const s = (await app.inject({ url: "/_stats" })).json().hubspot;
     expect(s.contacts).toHaveLength(1);
-    expect(s.contacts[0]).toMatchObject({ lr_key: "+15550100101", firstname: "Sara", email: "sarah@x.example" });
+    expect(s.contacts[0]).toMatchObject({ lr_key: "+15550100101", firstname: "Sara", email: "sarah@x.example.com" });
     expect(s.duplicateCreates.contacts).toEqual([]);
     const search = await app.inject({ method: "POST", url: "/hubspot/crm/v3/objects/contacts/search", headers: auth,
-      payload: { filterGroups: [{ filters: [{ propertyName: "email", operator: "EQ", value: "SARAH@x.example" }] }] } });
+      payload: { filterGroups: [{ filters: [{ propertyName: "email", operator: "EQ", value: "SARAH@x.example.com" }] }] } });
     expect(search.json().total).toBe(1);
   });
 

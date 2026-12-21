@@ -37,7 +37,7 @@ it("webhook, queue, pipeline steps and the HubSpot calls share one trace", async
   const tenantId = (await defaultTenant()).id;
   const msg: InboundMessage = {
     channel: "form", externalId: `${sandbox}-1`, body: `trace test ${sandbox}`, receivedAt: new Date().toISOString(),
-    from: { name: "Ines Varga", email: `ines.${sandbox}@varga-physio.example` },
+    from: { name: "Ines Varga", email: `ines.${sandbox}@varga-physio.example.com` },
   };
   // Stands in for Next's request span around the route handler.
   const [r] = await withSpan("POST /api/intake/form", {}, () => intake([msg], { tenantId, sandboxId: sandbox }, noQueue));

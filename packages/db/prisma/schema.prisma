@@ -147,6 +147,11 @@ model Contact {
   company     String?
   crmId       String?
   crmDealId   String?
+  /// lr_deal_key of the Deal crmDealId points at, so a new Deal is sent with its pipeline stage exactly once.
+  crmDealKey  String?
+  /// Which Deal this person is on: a message after DEAL_GAP_DAYS of quiet opens the next one (see crm() in pipeline.ts).
+  dealSeq       Int       @default(1)
+  dealTouchedAt DateTime?
   repliedAt   DateTime?
   lastInboundAt DateTime
   createdAt   DateTime  @default(now())

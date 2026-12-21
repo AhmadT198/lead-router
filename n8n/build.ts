@@ -172,19 +172,26 @@ const now = new Date().toISOString();
 // Fill empty fields only: a later message never blanks what we already know.
 const props = { lr_last_inbound_at: now };
 const fill = (k, v) => { if (v && !(c && c.props[k])) props[k] = v; };
-fill("lr_email", t.who.email); fill("email", t.who.email);
+// HubSpot refuses a whole request over an email on a reserved domain (.example …); the address still goes in lr_email.
+fill("lr_email", t.who.email); if (!/\.(example|test|invalid|localhost)$/i.test(t.who.email || "")) fill("email", t.who.email);
 fill("lr_phone_e164", t.who.phone); fill("phone", t.who.phone);
 fill("lr_name_norm", t.who.name); fill("firstname", t.who.displayName);
 fill("lr_company_norm", t.who.company); fill("company", t.who.displayCompany);
 fill("lr_domain", companyDomain(t.who.email));
 if (c) props.lr_replied_at = now; // a later message from the same person is a reply: it stops the follow-ups
 const b = t.x.budget;
+// HubSpot refuses a Deal in a currency the account hasn't turned on: such a budget goes in the description instead.
+const currencies = String($env.LR_HUBSPOT_CURRENCIES || "USD").split(",").map((s) => s.trim().toUpperCase());
+const fits = !!b && (!b.currency || currencies.includes(String(b.currency).toUpperCase()));
+const money = fits ? { amount: String(b.amount), ...(b.currency ? { deal_currency_code: String(b.currency).toUpperCase() } : {}) } : {};
+// A Deal with no pipeline is stored but never shows on the Deals board: a new one starts in the first stage.
+const stage = c ? {} : { pipeline: $env.LR_HUBSPOT_PIPELINE || "default", dealstage: $env.LR_HUBSPOT_DEALSTAGE || "appointmentscheduled" };
 return [{ json: { ...t, key, isNew: !c, merged: !!c, mergedBy: m ? m.by : null,
   contactUpsert: { inputs: [{ id: key, idProperty: "lr_key", properties: props }] },
   dealUpsert: { inputs: [{ id: key, idProperty: "lr_contact_key", properties: {
     dealname: ((t.who.displayCompany || t.who.displayName || key) + " – " + t.x.need).slice(0, 200),
-    amount: b ? String(b.amount) : null, deal_currency_code: b ? b.currency : null,
-    lr_tier: t.tier, lr_score: String(t.x.score), description: t.x.need } }] } } }];`));
+    ...money, ...stage, lr_tier: t.tier, lr_score: String(t.x.score),
+    description: (t.x.need + (b && !fits ? " Stated budget: " + b.amount + " " + b.currency + "." : "")).trim() } }] } } }];`));
 link(search, match);
 
 const upC = add("Upsert contact", "n8n-nodes-base.httpRequest", 4.4, [2200, 300],

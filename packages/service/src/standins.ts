@@ -1,5 +1,5 @@
 // What OUTBOUND=record uses instead of the real services: nothing leaves the app.
-//   CRM:       the CrmMirror table, one contact row and one deal row per contact key, the same shape HubSpot gets.
+//   CRM:       the CrmMirror table, one contact row per contact key and one deal row per deal key, the same shape HubSpot gets.
 //   Slack, Sheets, follow-ups: nothing is sent; the outbox row (written before any send) is the record, and the
 //              board reads it. The provider id says "recorded" so no one mistakes it for a real delivery.
 // Also the follow-up allowlist: with FOLLOWUP_MODE=real, a recipient not on FOLLOWUP_REAL_ALLOWLIST is refused
@@ -11,16 +11,16 @@ export class MirrorCrm implements Crm {
   private scope: { tenantId: string; sandboxId: string };
   constructor(s: { tenantId: string; sandboxId: string }) { this.scope = { tenantId: s.tenantId, sandboxId: s.sandboxId }; } // callers pass whole rows
   async upsertBatch(items: { contact: CrmContactInput; deal: CrmDealInput }[]) {
-    const out: { key: string; contactId: string; dealId: string }[] = [];
+    const out: { key: string; dealKey: string; contactId: string; dealId: string }[] = [];
     for (const { contact, deal } of items) {
-      for (const [objectType, key, properties] of [["contact", contact.key, contact], ["deal", deal.contactKey, deal]] as const) {
+      for (const [objectType, key, properties] of [["contact", contact.key, contact], ["deal", deal.key, deal]] as const) {
         await db().crmMirror.upsert({
           where: { tenantId_sandboxId_objectType_key: { ...this.scope, objectType, key } },
           create: { ...this.scope, objectType, key, properties: properties as object },
           update: { properties: properties as object },
         });
       }
-      out.push({ key: contact.key, contactId: `mirror-${contact.key.slice(0, 12)}`, dealId: `mirror-deal-${contact.key.slice(0, 12)}` });
+      out.push({ key: contact.key, dealKey: deal.key, contactId: `mirror-${contact.key.slice(0, 12)}`, dealId: `mirror-deal-${deal.key.slice(0, 16)}` });
     }
     return out;
   }

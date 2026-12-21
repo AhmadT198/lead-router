@@ -38,10 +38,16 @@ const backoff = (i: number) => Math.min(8000, 250 * 2 ** i) * (0.5 + Math.random
 const retryAfterMs = (h: string | null) => (h && /^\d+(\.\d+)?$/.test(h) ? Number(h) * 1000 : null);
 
 // ---------- HubSpot ----------
-export type HubSpotOptions = { baseUrl: string; token: string; limiter: TokenBucket; onStatus?: (s: number) => void };
+export type HubSpotOptions = {
+  baseUrl: string; token: string; limiter: TokenBucket; onStatus?: (s: number) => void;
+  /** Where a new Deal starts: HubSpot's own ids, as `pnpm hubspot:setup` prints them. */
+  pipeline?: string; dealstage?: string;
+  /** Currencies the account accepts (HubSpot rejects a Deal in any other). Default: USD. */
+  currencies?: string[];
+};
 type BatchResult = { results: { id: string; properties: Record<string, string | null> }[] };
 
-/** Three requests for any number of leads (up to 100): upsert contacts by lr_key, upsert deals by lr_contact_key, link. */
+/** Three requests for any number of leads (up to 100): upsert contacts by lr_key, upsert deals by lr_deal_key, link. */
 export class HubSpotCrm implements Crm {
   constructor(private o: HubSpotOptions) {}
   private req<T>(method: string, path: string, body?: unknown) {
@@ -50,21 +56,44 @@ export class HubSpotCrm implements Crm {
   async upsertBatch(items: { contact: CrmContactInput; deal: CrmDealInput }[]) {
     if (!items.length) return [];
     // One input per key: HubSpot rejects a batch that names the same id twice. Later items win (they're newer).
-    const byKey = new Map(items.map((i) => [i.contact.key, i]));
-    const list = [...byKey.values()];
-    const contacts = await this.req<BatchResult>("POST", "/crm/v3/objects/contacts/batch/upsert", {
-      inputs: list.map(({ contact: c }) => ({ id: c.key, idProperty: "lr_key", properties: contactProps(c) })),
-    });
+    const contactList = [...new Map(items.map((i) => [i.contact.key, i.contact])).values()];
+    const dealMap = new Map<string, CrmDealInput>();
+    for (const { deal } of items) dealMap.set(deal.key, { ...deal, isNew: deal.isNew || !!dealMap.get(deal.key)?.isNew });
+    const dealList = [...dealMap.values()];
+    const contacts = await this.upsertContacts(contactList.map((c) => ({ id: c.key, idProperty: "lr_key", properties: { ...contactProps(c), lr_key: c.key } })));
     const deals = await this.req<BatchResult>("POST", "/crm/v3/objects/deals/batch/upsert", {
-      inputs: list.map(({ deal: d }) => ({ id: d.contactKey, idProperty: "lr_contact_key", properties: dealProps(d) })),
+      inputs: dealList.map((d) => ({ id: d.key, idProperty: "lr_deal_key", properties: { ...dealProps(d, this.o.currencies ?? ["USD"]), lr_deal_key: d.key, ...(d.isNew && this.stage()) } })),
     });
+    // HubSpot echoes only the properties a request sent, so on an update the id property is missing unless it is
+    // also sent as a property (above). Never skip a link quietly: an unlinked Deal is invisible on the contact.
     const cid = new Map(contacts.results.map((r) => [r.properties.lr_key ?? "", r.id]));
-    const did = new Map(deals.results.map((r) => [r.properties.lr_contact_key ?? "", r.id]));
-    const pairs = list.map(({ contact: c }) => ({ key: c.key, contactId: cid.get(c.key) ?? "", dealId: did.get(c.key) ?? "" }));
+    const did = new Map(deals.results.map((r) => [r.properties.lr_deal_key ?? "", r.id]));
+    const pairs = dealList.map((d) => ({ key: d.contactKey, dealKey: d.key, contactId: cid.get(d.contactKey) ?? "", dealId: did.get(d.key) ?? "" }));
+    const lost = pairs.filter((p) => !p.contactId || !p.dealId);
+    if (lost.length) throw new Error(`HubSpot did not return ids for ${lost.length} contact/deal pair(s), e.g. ${lost[0]!.dealKey}`);
     await this.req("POST", "/crm/v4/associations/contacts/deals/batch/create", {
-      inputs: pairs.filter((p) => p.contactId && p.dealId).map((p) => ({ from: { id: p.contactId }, to: { id: p.dealId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 4 }] })),
+      inputs: pairs.map((p) => ({ from: { id: p.contactId }, to: { id: p.dealId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 4 }] })),
     });
     return pairs;
+  }
+  /**
+   * HubSpot refuses the whole batch when one email fails its own check (e.g. a reserved domain like .example), so one
+   * odd address would block up to 100 leads. Retry once without the refused emails in HubSpot's own `email` field; the
+   * address stays in lr_email, and the contact is still matched by lr_key.
+   */
+  private async upsertContacts(inputs: { id: string; idProperty: string; properties: Record<string, string | null> }[]) {
+    try {
+      return await this.req<BatchResult>("POST", "/crm/v3/objects/contacts/batch/upsert", { inputs });
+    } catch (e) {
+      const refused = e instanceof HttpError && e.status === 400 ? refusedEmails(e.body) : [];
+      if (!refused.length) throw e;
+      const fixed = inputs.map((i) => (refused.includes((i.properties.email ?? "").toLowerCase()) ? { ...i, properties: { ...i.properties, email: null } } : i))
+        .map((i) => ({ ...i, properties: Object.fromEntries(Object.entries(i.properties).filter(([, v]) => v !== null)) }));
+      return this.req<BatchResult>("POST", "/crm/v3/objects/contacts/batch/upsert", { inputs: fixed });
+    }
+  }
+  private stage(): Record<string, string> {
+    return { pipeline: this.o.pipeline || "default", dealstage: this.o.dealstage || "appointmentscheduled" };
   }
   /** For the weekly keep-alive (a developer test account expires after 90 days without API calls). */
   ping() { return this.req("GET", "/account-info/v3/details"); }
@@ -78,10 +107,20 @@ function contactProps(c: CrmContactInput): Record<string, string | null> {
   if (c.repliedAt) p.lr_replied_at = c.repliedAt;
   return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== undefined));
 }
-function dealProps(d: CrmDealInput): Record<string, string | null> {
+/** The addresses a HubSpot 400 names as INVALID_EMAIL ("Email address x@y is invalid"). */
+export function refusedEmails(body: string): string[] {
+  if (!body.includes("INVALID_EMAIL")) return [];
+  return [...new Set([...body.matchAll(/Email address (\S+?) is invalid/g)].map((m) => m[1]!.toLowerCase()))];
+}
+
+/** A budget in a currency the account doesn't accept would be refused (or mislabelled), so it goes in the description. */
+export function dealProps(d: CrmDealInput, currencies: string[]): Record<string, string | null> {
+  const fits = d.amount !== null && (!d.currency || currencies.includes(d.currency.toUpperCase()));
+  const stated = d.amount !== null && !fits ? ` Stated budget: ${d.amount} ${d.currency}.` : "";
   return {
-    dealname: d.name.slice(0, 200), amount: d.amount === null ? null : String(d.amount), deal_currency_code: d.currency,
-    lr_tier: d.tier, lr_score: String(d.score), description: d.need,
+    dealname: d.name.slice(0, 200), amount: fits ? String(d.amount) : null,
+    ...(fits && d.currency && { deal_currency_code: d.currency.toUpperCase() }),
+    lr_tier: d.tier, lr_score: String(d.score), description: (d.need + stated).trim(),
   };
 }
 

@@ -93,7 +93,7 @@ async function processMessage(msg: MessageRow): Promise<RunResult> {
 
   await step(id, "dedupe", async () => (spam ? "skipped" : dedupe(l, msg, tenant, who)));
   l = await loaded();
-  await step(id, "crm", async () => (spam ? "skipped" : crm(l, who, x)));
+  await step(id, "crm", async () => (spam ? "skipped" : crm(l, msg, who, x)));
   await step(id, "notify", async () => (spam || l.tier !== "hot" ? "skipped" : notify(l, msg, who, x)));
   await step(id, "schedule", async () => (spam || l.merged ? "skipped" : schedule(l, msg, who, x)));
   await step(id, "sheet", async () => sheet(l, msg, x));
@@ -168,20 +168,36 @@ export function crmContact(c: NonNullable<LeadRow["contact"]>): CrmContactInput 
     domain: companyDomain(c.emailNorm), lastInboundAt: c.lastInboundAt.toISOString(), repliedAt: c.repliedAt?.toISOString() ?? null,
   };
 }
-export function crmDeal(contactKey: string, who: Identity, x: LeadExtraction, tier: string): CrmDealInput {
+export function crmDeal(dealKey: string, isNew: boolean, contactKey: string, who: Identity, x: LeadExtraction, tier: string): CrmDealInput {
   return {
-    contactKey, name: `${who.displayCompany || who.displayName || contactKey} – ${x.need}`, amount: x.budget?.amount ?? null,
+    key: dealKey, isNew, contactKey, name: `${who.displayCompany || who.displayName || contactKey} – ${x.need}`, amount: x.budget?.amount ?? null,
     currency: x.budget?.currency ?? null, tier, score: x.score, need: x.need,
   };
 }
 
-async function crm(l: LeadRow, who: Identity, x: LeadExtraction) {
+/** Which Deal this message belongs to. Within DEAL_GAP_DAYS of the person's last message it's the same conversation,
+ *  so their current Deal is updated; after a longer quiet spell it's a new request and gets the next Deal. One atomic
+ *  UPDATE, keyed on the message's own time, so re-running the step (a retry) never opens a second Deal. */
+export async function dealFor(contactId: string, contactKey: string, at: Date): Promise<string> {
+  const gapMs = config().DEAL_GAP_DAYS * 86_400_000;
+  const [r] = await db().$queryRaw<{ dealSeq: number }[]>`
+    UPDATE "Contact" SET
+      "dealSeq" = CASE WHEN "dealTouchedAt" IS NOT NULL AND ${at}::timestamp - "dealTouchedAt" > ${gapMs}::int * interval '1 millisecond'
+                       THEN "dealSeq" + 1 ELSE "dealSeq" END,
+      "dealTouchedAt" = GREATEST(COALESCE("dealTouchedAt", ${at}::timestamp), ${at}::timestamp)
+    WHERE id = ${contactId}::uuid RETURNING "dealSeq"`;
+  const seq = r?.dealSeq ?? 1;
+  return seq === 1 ? contactKey : `${contactKey}:${seq}`;
+}
+
+async function crm(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction) {
   const c = l.contact!;
-  const deal = crmDeal(c.key, who, x, l.tier!);
+  const dealKey = await dealFor(c.id, c.key, msg.receivedAt);
+  const deal = crmDeal(dealKey, c.crmDealKey !== dealKey, c.key, who, x, l.tier!);
   const record = config().OUTBOUND === "record";
   if (config().CRM_SYNC === "inline" || record) { // the mirror is a local table: nothing to batch
     const [r] = await outbound(l).crm.upsertBatch([{ contact: crmContact(c), deal }]);
-    if (r) await db().contact.update({ where: { id: c.id }, data: { crmId: r.contactId, crmDealId: r.dealId } });
+    if (r) await db().contact.update({ where: { id: c.id }, data: { crmId: r.contactId, crmDealId: r.dealId, crmDealKey: r.dealKey } });
     return { mode: record ? "mirror" : "inline", contactId: r?.contactId, dealId: r?.dealId };
   }
   // Batched: the crm-batch loop sends up to 100 of these in three requests (see crm-batch.ts).

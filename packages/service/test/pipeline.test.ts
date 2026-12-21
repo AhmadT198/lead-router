@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Channel, InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
-import { closeDeps, closeQueue, config, defaultTenant, runLead, sendFollowup, sendOnce, setDeps, syncCrmBatch } from "../src";
+import { closeDeps, closeQueue, config, dealFor, defaultTenant, runLead, sendFollowup, sendOnce, setDeps, syncCrmBatch } from "../src";
 
 const sandbox = `t-${Date.now().toString(36)}`;
 const MOCKS = config().MOCK_BASE_URL;
@@ -22,18 +22,18 @@ const x = (o: Partial<LeadExtraction> = {}): LeadExtraction => ({
 const answers = new Map<string, LeadExtraction>();
 const llm = { calls: 0, async extract(m: InboundMessage) { llm.calls++; return { value: answers.get(m.body) ?? x(), model: "test:fixed" }; } };
 
-async function message(channel: Channel, from: { name?: string; email?: string; phone?: string }, extraction: LeadExtraction) {
+async function message(channel: Channel, from: { name?: string; email?: string; phone?: string }, extraction: LeadExtraction, receivedAt = new Date()) {
   const body = `test message ${sandbox} #${++n}`;
   answers.set(body, extraction);
   const m = await db().inboundMessage.create({
-    data: { tenantId, sandboxId: sandbox, channel, externalId: `${sandbox}-${n}`, fromName: from.name, fromEmail: from.email, fromPhone: from.phone, body, receivedAt: new Date() },
+    data: { tenantId, sandboxId: sandbox, channel, externalId: `${sandbox}-${n}`, fromName: from.name, fromEmail: from.email, fromPhone: from.phone, body, receivedAt },
   });
   return m;
 }
 const mock = async <T>(path: string, body?: object): Promise<T> =>
   (await fetch(`${MOCKS}${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined)).json() as Promise<T>;
 type Stats = {
-  hubspot: { contacts: Record<string, string>[]; duplicateCreates: { contacts: unknown[]; deals: unknown[] }; rejected429: number };
+  hubspot: { contacts: Record<string, string>[]; deals: Record<string, string>[]; duplicateCreates: { contacts: unknown[]; deals: unknown[] }; rejected429: number };
   slack: { messages: { metadata?: { event_payload?: { leadId?: string } } }[] };
   followups: { byRecipient: Record<string, number> };
 };
@@ -163,6 +163,53 @@ describe("HubSpot", () => {
     expect(s.hubspot.contacts.filter((c) => c.lr_key === email)).toHaveLength(1);
     expect(s.hubspot.duplicateCreates.contacts).toHaveLength(0);
     expect(s.hubspot.duplicateCreates.deals).toHaveLength(0);
+  }, 30_000);
+});
+
+describe("HubSpot deals: one per request", () => {
+  const day = 86_400_000;
+  const sync = async (id: string) => {
+    for (let i = 0; i < 10; i++) {
+      await syncCrmBatch();
+      if ((await db().outbox.findUnique({ where: { idempotencyKey: `crm:${id}` } }))?.state === "sent") return;
+    }
+    throw new Error("crm row never sent");
+  };
+  const lead = async (from: { name?: string; email?: string }, need: string, at: Date) => {
+    const m = await message("email", from, x({ company: "Becker Bikes", need }), at);
+    await runLead(m.id);
+    await sync((await db().lead.findUniqueOrThrow({ where: { messageId: m.id } })).id);
+  };
+
+  it("a reply within the gap updates the Deal; a new ask after the gap opens a second Deal, each with a stage once", async () => {
+    const email = `deals.${sandbox}@becker-bikes.example`;
+    const t0 = Date.now() - 30 * day;
+    await lead({ name: "Tom Becker", email }, "A new website for the bike shop", new Date(t0));
+    await lead({ name: "Tom Becker", email }, "Can the website show stock?", new Date(t0 + 2 * day));
+    await lead({ name: "Tom Becker", email }, "An online shop for spare parts", new Date(t0 + (2 + config().DEAL_GAP_DAYS + 1) * day));
+
+    const c = await db().contact.findFirstOrThrow({ where: { sandboxId: sandbox, emailNorm: email } });
+    const s = await stats();
+    const deals = s.hubspot.deals.filter((d) => d.lr_deal_key?.startsWith(c.key));
+    expect(deals.map((d) => d.lr_deal_key).sort()).toEqual([c.key, `${c.key}:2`]);
+    expect(deals.find((d) => d.lr_deal_key === c.key)?.description).toBe("Can the website show stock?");
+    expect(deals.find((d) => d.lr_deal_key === `${c.key}:2`)?.description).toBe("An online shop for spare parts");
+    expect(deals.every((d) => d.dealstage && d.pipeline)).toBe(true);
+    expect(s.hubspot.contacts.filter((x) => x.lr_key === c.key)).toHaveLength(1);
+    expect(s.hubspot.duplicateCreates.deals).toHaveLength(0);
+    expect(c.crmDealKey).toBe(`${c.key}:2`);
+  }, 60_000);
+
+  it("re-running the step for the same message (a retry) never opens another Deal", async () => {
+    const email = `retry.${sandbox}@becker-bikes.example`;
+    const at = new Date(Date.now() - 40 * 86_400_000);
+    await lead({ name: "Ana Kovac", email }, "A booking page", at);
+    const later = new Date(at.getTime() + 20 * 86_400_000);
+    const c = await db().contact.findFirstOrThrow({ where: { sandboxId: sandbox, emailNorm: email } });
+    expect(await dealFor(c.id, c.key, later)).toBe(`${c.key}:2`);
+    expect(await dealFor(c.id, c.key, later)).toBe(`${c.key}:2`);
+    // An older message processed late belongs to the current Deal too.
+    expect(await dealFor(c.id, c.key, at)).toBe(`${c.key}:2`);
   }, 30_000);
 });
 

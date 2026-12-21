@@ -41,6 +41,7 @@ const COMPARE: [string, string, string][] = [
   ["A crash halfway", "The run fails; the error workflow posts to Slack", "Finished steps are skipped on retry, and every write goes through an outbox, so nothing is sent twice"],
   ["Changing how leads are scored or follow-ups are written", "Edit the rule lines inside the prompt of the LLM node, by hand; one set for everyone", "Two lists per business, the scoring rules and the writing rules, edited in the app (the demo's Rules tab)"],
   ["Checking follow-ups before they go", "None: each follow-up goes out on its day as the AI wrote it", "Auto-send or Require approval: with approval, each draft waits on the lead's card for Approve, Edit or Reject"],
+  ["The same person asks for something new weeks later", "One HubSpot deal per person: the new ask overwrites the old one", "A new deal after 14 quiet days, linked to the same contact; replies within 14 days update the current deal"],
   ["Seeing what happened", "n8n's execution log", "Traces from webhook to HubSpot, Prometheus metrics and a Grafana dashboard"],
 ];
 

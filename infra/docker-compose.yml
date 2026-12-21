@@ -56,6 +56,9 @@ services:
       LR_HUBSPOT_BASE_URL: ${LR_N8N_HUBSPOT_BASE_URL:-http://host.docker.internal:4010/hubspot}
       LR_SLACK_BASE_URL: ${LR_N8N_SLACK_BASE_URL:-http://host.docker.internal:4010/slack/api}
       LR_SHEETS_BASE_URL: ${LR_N8N_SHEETS_BASE_URL:-http://host.docker.internal:4010/sheets}
+      LR_HUBSPOT_CURRENCIES: ${HUBSPOT_CURRENCIES:-USD}
+      LR_HUBSPOT_PIPELINE: ${HUBSPOT_PIPELINE:-default}
+      LR_HUBSPOT_DEALSTAGE: ${HUBSPOT_DEALSTAGE:-appointmentscheduled}
       LR_FOLLOWUP_BASE_URL: ${LR_N8N_FOLLOWUP_BASE_URL:-http://host.docker.internal:4010}
       LR_FOLLOWUP_UNIT_SECONDS: ${LR_FOLLOWUP_UNIT_SECONDS:-86400}
       LR_LLM_MODEL: ${LR_N8N_LLM_MODEL:-mock}

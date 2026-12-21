@@ -42,7 +42,7 @@ export function getDeps(): Deps {
     lock: new RedisLock(redis),
     // recorded: the replies recorded for the sample messages, then the live chain for anything else.
     llm: c.AI_MODE === "recorded" ? new RecordedLlm(chain) : chain,
-    crm: new HubSpotCrm({ baseUrl: c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter, onStatus: (st) => metrics.hubspotRequests.inc({ status: String(st) }) }),
+    crm: new HubSpotCrm({ baseUrl: c.CRM_MODE === "hubspot" ? "https://api.hubapi.com" : c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter, pipeline: c.HUBSPOT_PIPELINE, dealstage: c.HUBSPOT_DEALSTAGE, currencies: c.HUBSPOT_CURRENCIES, onStatus: (st) => metrics.hubspotRequests.inc({ status: String(st) }) }),
     // Real mode talks to the real API whatever *_BASE_URL says (those point at the mocks in .env).
     notifier: new SlackNotifier({
       baseUrl: c.SLACK_MODE === "real" ? "https://slack.com/api" : c.SLACK_BASE_URL, token: mock(c.SLACK_MODE === "real", c.SLACK_BOT_TOKEN), channel: c.SLACK_CHANNEL, channelId: c.SLACK_CHANNEL_ID,

@@ -63,6 +63,14 @@ const Env = z.object({
   HUBSPOT_BASE_URL: z.string().default("http://localhost:4010/hubspot"),
   HUBSPOT_TOKEN: z.string().default(""),
   HUBSPOT_REQUESTS_PER_10S: z.coerce.number().int().min(1).max(100).default(90),
+  // Where a new Deal starts (HubSpot ids; `pnpm hubspot:setup` prints the account's). Defaults: HubSpot's own.
+  HUBSPOT_PIPELINE: z.string().default("default"),
+  HUBSPOT_DEALSTAGE: z.string().default("appointmentscheduled"),
+  // Currencies the HubSpot account has turned on (Settings → Account defaults → Currencies). HubSpot rejects a Deal in any
+  // other currency, and apps can't read this list, so it's set here. A budget in another currency goes in the description.
+  HUBSPOT_CURRENCIES: z.string().default("USD").transform((s) => s.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean)),
+  // A message after this many quiet days opens a new Deal for the same person; within it, the current Deal is updated.
+  DEAL_GAP_DAYS: z.coerce.number().min(1).max(365).default(14),
   /** batch: worker loops send up to 100 leads in 3 requests. inline: each lead syncs on its own (serverless). */
   CRM_SYNC: z.enum(["batch", "inline"]).default("batch"),
 

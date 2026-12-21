@@ -4,6 +4,7 @@
 // Measured locally with the model and HubSpot mocked; the live site runs in record mode on QStash.
 // Token use comes from the live model itself: `pnpm record:ai` stores what the provider reported for each sample read.
 import recordings from "../../../../fixtures/recordings/extract.json" with { type: "json" };
+import timings from "../../../../fixtures/recordings/live-timings.json" with { type: "json" };
 
 export const MEASURED_ON = "20 Dec 2026";
 export const RACE_ON = "20 Dec 2026";
@@ -17,6 +18,8 @@ export const RUNS = [
 ] as const;
 
 export const HUBSPOT_LIMIT = 100; // per rolling 10 s, enforced by the mock with 429s
+/** `pnpm hubspot:check` against a real free HubSpot account: 5 fake messages, read back, 13 checks. */
+export const HUBSPOT_CHECK = { on: "21 Dec 2026", messages: 5, checks: 13, medianMs: (timings as { hubspot: { medianMs: number } }).hubspot.medianMs } as const;
 export const HUBSPOT_BUDGET = 90; // what the workers allow themselves, shared in Redis
 
 /** A burst: 1,000 requests = 847 people + 92 of them again on a second channel + 61 exact re-sends. */

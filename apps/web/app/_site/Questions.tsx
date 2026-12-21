@@ -3,7 +3,7 @@
 // Each question is a <details> dropdown, closed until clicked; a link to one (the proof strip's #faq-cost) opens it.
 import { ChevronDown } from "lucide-react";
 import { OpenFromLink } from "./OpenFromLink";
-import { BURST, HUBSPOT_LIMIT, KILL, MEASURED_ON, RACE, RUNS, TOKENS } from "./proof";
+import { BURST, HUBSPOT_CHECK, HUBSPOT_LIMIT, KILL, MEASURED_ON, RACE, RUNS, TOKENS } from "./proof";
 
 const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; href?: string }[] = [
   {
@@ -15,6 +15,11 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
     id: "faq-twice", q: "What if the same person writes twice?",
     a: "Messages are matched to people by email, by phone in any format, or by a close name at the same company. A second message joins the first contact instead of making a new one.",
     proof: `Same person on WhatsApp and the form at the same moment: 1 contact in ${RACE.trials} of ${RACE.trials} trials (the n8n version made 2).`, href: "/n8n#differ",
+  },
+  {
+    id: "faq-hubspot", q: "What ends up in HubSpot?",
+    a: "Each person becomes one Contact, however many times and on whichever channels they write. Each request becomes a Deal linked to that Contact: its name and description say what they asked for, and Lead Router fields hold the tier (hot, warm, cold) and the AI's score. A new Deal starts in your pipeline's first stage, so it shows on your Deals board straight away. Replies within 14 days update the same Deal; a new request after 14 quiet days opens a second one. A budget in a currency your account doesn't use goes in the description, not the Amount. The demo on this page keeps these records on its own board instead of sending them, so visitors never write into a real account.",
+    proof: `Run against a real HubSpot account on ${HUBSPOT_CHECK.on}: ${HUBSPOT_CHECK.messages} test messages, all ${HUBSPOT_CHECK.checks} checks passed, about ${(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s per sync. See the screenshots.`, href: "/scale#crm",
   },
   {
     id: "faq-limit", q: "What if a busy hour hits HubSpot's rate limit?",

@@ -27,5 +27,19 @@
     "recordedAt": "2026-12-19T22:12:50.420Z",
     "what": "values.append, the row the Sheet step adds",
     "from": "a local machine, not the deployed server"
+  },
+  "hubspot": {
+    "calls": 5,
+    "ms": [
+      1390,
+      895,
+      1236,
+      915,
+      1112
+    ],
+    "medianMs": 1112,
+    "recordedAt": "2026-12-21T02:24:22.876Z",
+    "what": "the HubSpot step: contacts upsert, deals upsert and link (3 requests)",
+    "from": "a local machine, not the deployed server"
   }
 }

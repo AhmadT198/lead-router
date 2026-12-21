@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BURST, HUBSPOT_BUDGET, HUBSPOT_LIMIT, KILL, MEASURED_ON, RUNS } from "../_site/proof";
+import { BURST, HUBSPOT_BUDGET, HUBSPOT_CHECK, HUBSPOT_LIMIT, KILL, MEASURED_ON, RUNS } from "../_site/proof";
 import { PageHead, SectionHead } from "../_site/PageHead";
 
 export const metadata: Metadata = { title: "Load tests" };
@@ -26,6 +26,25 @@ export default function Scale() {
           busiest 10 seconds of each run stayed under the limit, and the mock HubSpot never had to answer with a 429.
         </p>
         <HubspotChart />
+
+        <SectionHead id="crm">What lands in HubSpot</SectionHead>
+        <p className="mt-3 max-w-[68ch] text-muted">
+          The load tests use a stand-in HubSpot. This part ran against a real free HubSpot account on {HUBSPOT_CHECK.on}, with{" "}
+          <code>pnpm hubspot:check</code>: {HUBSPOT_CHECK.messages} fake messages from two made-up people, read back from HubSpot, and all{" "}
+          {HUBSPOT_CHECK.checks} checks passed. A sync (contact, deal, link) took about {(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s.
+        </p>
+        <figure className="mt-6">
+          <img src="/img/hubspot-contact-two-deals.png" width={1560} height={603} loading="lazy" alt="HubSpot contact record for Demo user 1, with a fake example.com email and phone number, and two linked deals in the right column, both in the Appointment Scheduled stage." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">One person, two requests. Demo user 1 emailed about a website, replied two days later (same Deal), then asked for an online shop 16 days after that (a second Deal). A WhatsApp message from their phone joined the same Contact.</figcaption>
+        </figure>
+        <figure className="mt-8">
+          <img src="/img/hubspot-deal-fields.png" width={1568} height={513} loading="lazy" alt="The second deal in HubSpot: Sales Pipeline, stage Appointment Scheduled, and the Lead Router fields: deal key ending in :2, score 76, tier Hot." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">The Lead Router fields on that second Deal: the AI's score (76) and the tier it gives (Hot). <code>pnpm hubspot:setup</code> creates these fields in your account.</figcaption>
+        </figure>
+        <figure className="mt-8">
+          <img src="/img/hubspot-deals-board.png" width={1568} height={716} loading="lazy" alt="HubSpot Deals board: three deals in the Appointment Scheduled column, including Demo Dental, a booking chatbot for the clinic, with an amount of $1,200." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">New Deals start in the pipeline&apos;s first stage, so they show on the board. The $1,200 budget was quoted in dollars and fills the Amount; the euro budgets went into the descriptions, because this account doesn&apos;t take euros.</figcaption>
+        </figure>
 
         <SectionHead id="kill">A worker killed mid-burst changed nothing but the time</SectionHead>
         <p className="mt-3 max-w-[68ch] text-muted">
@@ -86,7 +105,7 @@ export default function Scale() {
         <p className="mt-4 max-w-[72ch] leading-relaxed text-muted">
           The model and HubSpot were the mock server. The mock model answers after 300 to 800 ms, about what a hosted model takes, and the
           mock HubSpot enforces the real limit with 429s above it. Postgres 17, Redis 7 and the workers ran in Docker on the same machine.
-          Not covered: the real HubSpot and a real model, more than 4 workers, more than one web process, and the QStash backend under load.
+          Not covered: the real HubSpot under load (it was checked separately, above) and a real model, more than 4 workers, more than one web process, and the QStash backend under load.
           Scripts and the full write-up are in <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router/tree/main/load">load/</a> on GitHub.
         </p>
       </div>

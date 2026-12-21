@@ -16,9 +16,10 @@ export function standInSteps(s: Pick<DemoState, "recordOnly" | "mocked"> | null)
 export const STAND_IN_NOTE = "stand-in, no live call";
 
 type Timing = { calls: number; medianMs: number };
-const T = timings as { slack?: Timing; sheets?: Timing };
+const T = timings as { slack?: Timing; sheets?: Timing; hubspot?: Timing };
 /** A real call's time for a step a stand-in answers here, from `pnpm record:timings`, with what to call it. */
 export const LIVE_CALL: Partial<Record<StepName, { ms: number; label: string }>> = {
+  ...(T.hubspot && { crm: { ms: T.hubspot.medianMs, label: `live HubSpot sync, median of ${T.hubspot.calls}` } }),
   ...(T.slack && { notify: { ms: T.slack.medianMs, label: `live Slack call, median of ${T.slack.calls}` } }),
   ...(T.sheets && { sheet: { ms: T.sheets.medianMs, label: `live Sheets call, median of ${T.sheets.calls}` } }),
 };

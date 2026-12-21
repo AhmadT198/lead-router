@@ -64,4 +64,6 @@ if (k6Code !== 0) console.log(`k6 exited ${k6Code} (a threshold failed: some int
 
 const verify = spawn("npx", ["tsx", "--env-file=.env", "load/verify.ts", "--run", run, "--timeout", a.timeout!, "--label", label + (killed ? ` (killed ${killed.slice(0, 12)})` : "")], { stdio: "inherit" });
 const code = await exit(verify);
+// Stop the load workers: left running, they keep taking the local app's jobs with the .env settings.
+sh("docker", [...compose, "stop", "worker"]);
 process.exit(code || k6Code);

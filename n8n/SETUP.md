@@ -49,6 +49,8 @@ The workflow reads these with `$env` (compose sets them; mocks by default):
 |---|---|
 | `LR_LLM_MODEL` | Model id, e.g. `gemini-3.5-flash-lite` (`mock` for the mock server) |
 | `LR_HUBSPOT_BASE_URL` | `https://api.hubapi.com` for real HubSpot |
+| `LR_HUBSPOT_CURRENCIES` | Currencies your HubSpot account has turned on (default `USD`). A budget in any other goes in the Deal's description |
+| `LR_HUBSPOT_PIPELINE`, `LR_HUBSPOT_DEALSTAGE` | Where a new Deal starts (defaults `default`, `appointmentscheduled`; `pnpm hubspot:setup` prints your account's) |
 | `LR_SLACK_BASE_URL` | `https://slack.com/api` |
 | `LR_SLACK_CHANNEL`, `LR_SLACK_ALERTS_CHANNEL` | Where hot leads and failures go (invite the bot to both) |
 | `LR_SHEETS_BASE_URL`, `LR_SHEET_ID` | `https://sheets.googleapis.com` and the spreadsheet id (a tab named `Leads`) |
@@ -57,9 +59,8 @@ The workflow reads these with `$env` (compose sets them; mocks by default):
 | `LR_WHATSAPP_APP_SECRET` | Your Meta app secret. Signatures of incoming WhatsApp webhooks are checked with it |
 | `NODE_FUNCTION_ALLOW_BUILTIN=crypto` | Needed for the signature check |
 
-HubSpot needs these custom contact properties: `lr_key` (unique value), `lr_email`, `lr_phone_e164`,
-`lr_name_norm`, `lr_company_norm`, `lr_domain`, `lr_last_inbound_at`, `lr_replied_at`. It also needs these deal
-properties: `lr_contact_key` (unique value), `lr_tier`, `lr_score`.
+HubSpot needs custom contact and deal properties (`lr_key`, `lr_contact_key` and the rest). `pnpm hubspot:setup`
+creates all of them in your account; it is safe to run again.
 
 For real Google Sheets, switch the **Append to sheet** node to the Google Sheets node, or give it a Google OAuth2
 credential. The URL and body already follow the Sheets API.

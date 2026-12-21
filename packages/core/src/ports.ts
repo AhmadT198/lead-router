@@ -55,6 +55,10 @@ export type CrmContactInput = {
   repliedAt: string | null;
 };
 export type CrmDealInput = {
+  /** lr_deal_key: the contact key for a person's first Deal, then `<contact key>:2`, `:3`… for later requests. */
+  key: string;
+  /** First send of this Deal: it goes with its pipeline and stage. Later sends leave the stage to the sales team. */
+  isNew: boolean;
   contactKey: string;
   name: string;
   amount: number | null;
@@ -64,8 +68,8 @@ export type CrmDealInput = {
   need: string;
 };
 export interface Crm {
-  /** Upserts contacts and their one open deal, and associates them. Idempotent: safe to call again. */
-  upsertBatch(items: { contact: CrmContactInput; deal: CrmDealInput }[]): Promise<{ key: string; contactId: string; dealId: string }[]>;
+  /** Upserts contacts and their current deals, and associates them. Idempotent: safe to call again. */
+  upsertBatch(items: { contact: CrmContactInput; deal: CrmDealInput }[]): Promise<{ key: string; dealKey: string; contactId: string; dealId: string }[]>;
 }
 
 /** One row of the Sheets mirror; the column order is SHEET_COLUMNS in wire.ts. */

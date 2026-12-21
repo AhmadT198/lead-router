@@ -89,7 +89,10 @@ expensive.
    skips what finished:
    - **extract:** the model reads the message into a fixed schema; code sets the tier.
    - **dedupe:** match or create the contact.
-   - **crm:** HubSpot contact and deal, batched under the shared rate budget.
+   - **crm:** HubSpot contact and deal, batched under the shared rate budget. One Contact per person; one Deal per
+     request: a message within `DEAL_GAP_DAYS` (14) of the last one updates the current Deal, a later one opens a new
+     Deal linked to the same Contact. A new Deal starts in `HUBSPOT_PIPELINE`/`HUBSPOT_DEALSTAGE`; later updates
+     leave the stage to the sales team.
    - **notify:** Slack, for hot leads only.
    - **schedule:** follow-ups on day 0, 2 and 5, using the three texts the model drafted in the same call that scored the
      lead. Each checks for a reply when it's due. With `FOLLOWUP_SEND_MODE=approval` (a demo board's default) nothing goes
@@ -185,7 +188,7 @@ edition gets the same prompt.
 | Service | Settings | Also needed |
 |---|---|---|
 | Model | `AI_MODE=live`, `LLM_CHAIN`, `GOOGLE_API_KEY`, `NVIDIA_API_KEY` | Tried in order; a failing model falls through to the next |
-| HubSpot | `CRM_MODE=hubspot`, `HUBSPOT_BASE_URL=https://api.hubapi.com`, `HUBSPOT_TOKEN` (private app) | The `lr_*` custom contact properties used in `packages/adapters/src/outbound.ts`, with `lr_phone_e164` unique |
+| HubSpot | `CRM_MODE=hubspot`, `HUBSPOT_TOKEN` (private app or service key: contacts and deals read/write, their schemas read/write), `HUBSPOT_CURRENCIES` (default `USD`) | `pnpm hubspot:setup` creates the `lr_*` fields and prints the pipeline and stage ids; `pnpm hubspot:check` sends 5 fake messages and checks what lands (`--cleanup` archives them) |
 | Slack | `SLACK_MODE=real`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` | Invite the bot to the channel |
 | Google Sheets, Gmail | `SHEETS_MODE=real`, `GMAIL_MODE=real`, OAuth client + `pnpm google:auth` | A refresh token from an OAuth app in "Testing" expires after about 7 days |
 | WhatsApp | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `FOLLOWUP_MODE=real` to send follow-ups | Point Meta's webhook at `/api/intake/whatsapp` |
@@ -201,8 +204,13 @@ edition gets the same prompt.
 - **The model chain is not the brief's Claude Haiku.** It uses the same free chain as the sibling demos: Gemini
   3.5 Flash-Lite, then NVIDIA Nemotron. Haiku can go in `LLM_CHAIN` through OpenRouter as a config change
   (`openrouter:` plus OpenRouter's model id, with `OPENROUTER_API_KEY`). That path is not tested.
-- **Not run against the real HubSpot or WhatsApp.** Neither account exists yet; the mocks follow HubSpot's and
-  Meta's documented request shapes.
+- **HubSpot was checked on a real free account (21 Dec 2026), not under load.** `pnpm hubspot:check` passed all 13
+  checks. That run found three things the mock had hidden, now fixed and copied into the mock: an update's reply
+  leaves out the id property unless it is sent, so a second Deal went unlinked; a currency the account hasn't turned
+  on is refused (now kept in the description); an email on a reserved domain such as `.example` fails the whole
+  batch (now retried without that email, which stays in `lr_email`). A Deal with no stage is accepted but shows on no
+  board, so every new Deal gets one, in the n8n edition too.
+- **Not run against real WhatsApp.** No account exists yet; the mock follows Meta's documented request shapes.
 - **Load tests:** one machine, at most 4 workers and 100 requests per second, with the mock model. The QStash
   backend and more than one web process were not load-tested.
 - **Real follow-up sending:** with `FOLLOWUP_MODE=real`, only recipients on `FOLLOWUP_REAL_ALLOWLIST` get a
