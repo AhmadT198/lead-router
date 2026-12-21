@@ -31,14 +31,14 @@
   "hubspot": {
     "calls": 5,
     "ms": [
-      1305,
-      840,
-      992,
-      851,
-      986
+      1350,
+      944,
+      1253,
+      929,
+      1276
     ],
-    "medianMs": 986,
-    "recordedAt": "2026-12-21T04:41:57.404Z",
+    "medianMs": 1253,
+    "recordedAt": "2026-12-21T22:37:48.197Z",
     "what": "the HubSpot step: contacts upsert, deals upsert and link (3 requests)",
     "from": "a local machine, not the deployed server"
   }

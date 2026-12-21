@@ -10,7 +10,7 @@
 // ids are saved outside the repo, and `pnpm hubspot:check --cleanup` deletes them. Local rows are removed at the end.
 // Also writes the HubSpot step's real time to fixtures/recordings/live-timings.json. Never prints the key.
 //
-// `pnpm real:check` (= hubspot:check --slack --sheet) also uses the real Slack and Google Sheet: the four hot messages
+// `pnpm real:check` (= hubspot:check --slack --sheet) also uses the real Slack and Google Sheet: the three hot messages
 // post an alert to SLACK_CHANNEL, every message appends a row to SHEET_ID, and both are read back from the services.
 const SLACK = process.argv.includes("--slack");
 const SHEET = process.argv.includes("--sheet");
@@ -94,6 +94,14 @@ async function send(n: number, channel: "email" | "whatsapp" | "form", from: { n
   if (crm?.state !== "done") throw new Error(`message ${n}: the HubSpot step did not finish: ${JSON.stringify(crm)}`);
 }
 
+/** How many alerts for this lead are in the channel, counted straight from Slack. */
+async function alertsFor(lid: string): Promise<number> {
+  const h = { authorization: `Bearer ${process.env.SLACK_BOT_TOKEN}` };
+  const r = await (await fetch(`https://slack.com/api/conversations.history?channel=${process.env.SLACK_CHANNEL_ID}&include_all_metadata=true&limit=200`, { headers: h })).json() as { ok: boolean; error?: string; messages: { metadata?: { event_payload?: { leadId?: string } } }[] };
+  if (!r.ok) throw new Error(`conversations.history: ${r.error} (set SLACK_CHANNEL_ID)`);
+  return r.messages.filter((m) => m.metadata?.event_payload?.leadId === lid).length;
+}
+
 const checks: [boolean, string][] = [];
 const check = (ok: boolean, what: string) => { checks.push([ok, what]); console.log(`${ok ? "PASS" : "FAIL"}  ${what}`); };
 let keys: { c1: string; c2: string } | undefined;
@@ -139,15 +147,35 @@ try {
     const slack = getDeps().notifier;
     const hot = stepOut.filter((o) => o.tier === "hot");
     check(hot.every((o) => o.notify?.state === "done" && typeof o.notify.result === "string"), `each hot message posted one Slack alert (${hot.length} hot)`);
-    check(stepOut.filter((o) => o.tier !== "hot").every((o) => o.notify?.state === "skipped"), "the message that isn't hot posted no alert");
+    check(stepOut.filter((o) => o.tier !== "hot").every((o) => o.notify?.state === "skipped"), "the messages that aren't hot posted no alert");
     let found = 0;
     try {
-      for (const n of messageIds.keys()) {
-        if (stepOut[n]!.tier !== "hot") continue;
-        const m = await db().inboundMessage.findUniqueOrThrow({ where: { id: messageIds[n]! } });
-        if ((await slack.alreadyPosted!(leadIdOf(m.channel, m.externalId))) === stepOut[n]!.notify?.result) found++;
+      const hotOnes: { messageId: string; leadId: string; lid: string; ts: string | null }[] = [];
+      for (const [n, id] of messageIds.entries()) {
+        const m = await db().inboundMessage.findUniqueOrThrow({ where: { id } });
+        const lid = leadIdOf(m.channel, m.externalId);
+        const posted = await slack.alreadyPosted!(lid);
+        if (stepOut[n]!.tier !== "hot") { if (posted !== null) found = -99; continue; }
+        const lead = await db().lead.findUniqueOrThrow({ where: { messageId: id } });
+        const ts = (await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `slack:${lead.id}` } })).providerId;
+        if (posted !== null && posted === ts) found++;
+        hotOnes.push({ messageId: id, leadId: lead.id, lid, ts });
       }
-      check(found === hot.length, `read back from Slack: ${found} of ${hot.length} alerts are in the channel`);
+      check(found === hot.length, `read back from Slack: ${Math.max(found, 0)} of ${hot.length} alerts are in the channel, none for the others`);
+
+      // A worker that died after posting and before writing it down: put the first hot lead back in that state, run it
+      // again as the queue would, and look at the channel. The retry must find the alert there, not post another.
+      const h = hotOnes[0]!;
+      await db().outbox.update({ where: { idempotencyKey: `slack:${h.leadId}` }, data: { state: "sending", sendingSince: new Date(0), providerId: null } });
+      await db().leadStep.delete({ where: { leadId_step: { leadId: h.leadId, step: "notify" } } });
+      await db().lead.update({ where: { id: h.leadId }, data: { completedAt: null } });
+      await db().inboundMessage.update({ where: { id: h.messageId }, data: { status: "queued" } });
+      await runLead(h.messageId);
+      const again = await db().outbox.findUniqueOrThrow({ where: { idempotencyKey: `slack:${h.leadId}` } });
+      const step = await db().leadStep.findUnique({ where: { leadId_step: { leadId: h.leadId, step: "notify" } } });
+      const outcome = (step?.detail as { result?: unknown } | null)?.result;
+      const copies = await alertsFor(h.lid);
+      check(outcome === "reconciled" && again.providerId === h.ts && copies === 1, `a retry after a crash found its alert in Slack and didn't post again (${String(outcome)}, ${copies} alert in the channel)`);
     } catch (e) {
       // The app reads the channel the same way before a retry, so this is a real setup problem, not just the check's.
       check(false, `read back from Slack failed: ${(e as Error).message}`);

@@ -19,7 +19,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-hubspot", q: "What ends up in HubSpot?",
     a: "Each person becomes one Contact, however many times and on whichever channels they write. Each request becomes a Deal linked to that Contact: its name and description say what they asked for, and Lead Router fields hold the tier (hot, warm, cold) and the AI's score. A new Deal starts in your pipeline's first stage, so it shows on your Deals board straight away. Replies within 14 days update the same Deal; a new request after 14 quiet days opens a second one. A budget in a currency your account doesn't use goes in the description, not the Amount. The demo on this page keeps these records on its own board instead of sending them, so visitors never write into a real account.",
-    proof: `Run end to end against a real HubSpot account, Slack channel and Google Sheet on ${HUBSPOT_CHECK.on}: ${HUBSPOT_CHECK.messages} test messages, all ${HUBSPOT_CHECK.checks} HubSpot and Sheet checks passed, a Slack alert for each hot lead, about ${(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s per HubSpot sync. See the screenshots.`, href: "/scale#crm",
+    proof: `Run end to end against a real HubSpot account, Slack channel and Google Sheet on ${HUBSPOT_CHECK.on}: ${HUBSPOT_CHECK.messages} test messages, all ${HUBSPOT_CHECK.checks} checks passed, about ${(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s per HubSpot sync. See the screenshots.`, href: "/scale#crm",
   },
   {
     id: "faq-limit", q: "What if a busy hour hits HubSpot's rate limit?",
@@ -29,7 +29,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-slack", q: "Will Slack ping me twice for one lead?",
     a: "Each alert is keyed by the lead's id, so a retry finds the alert already sent and skips it. Only hot leads alert at all.",
-    proof: "One alert for every hot lead, and never two, checked on every load-test run.", href: "/scale#results",
+    proof: "One alert for every hot lead, and never two, checked on every load-test run. On the real Slack, a retry after a recreated crash found its alert and didn't post again.", href: "/scale#crm",
   },
   {
     id: "faq-chase", q: "Will it keep chasing a lead who already replied?",

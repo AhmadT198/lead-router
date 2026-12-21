@@ -31,8 +31,9 @@ export default function Scale() {
         <p className="mt-3 max-w-[68ch] text-muted">
           The load tests use stand-ins. This part ran through the whole pipeline against a real free HubSpot account, a real Slack
           channel and a real Google Sheet on {HUBSPOT_CHECK.on}: {HUBSPOT_CHECK.messages} fake messages from two made-up people,
-          sent twice. In one run the three hot messages each posted one Slack alert and the other two (scores 74 and 35) posted none; in the other,
-          HubSpot and the Sheet were read back and all {HUBSPOT_CHECK.checks} checks passed. A HubSpot sync (contact, deal, link)
+          each result read back from the service. All {HUBSPOT_CHECK.checks} checks passed. One recreates a crash right after a
+          Slack alert was posted, then retries the lead: the retry found the alert in the channel and didn&apos;t post a second
+          one. A HubSpot sync (contact, deal, link)
           took about {(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s.
         </p>
         <figure className="mt-6">
