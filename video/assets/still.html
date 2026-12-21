@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="card.css">
+<style>
+  .stage { position: absolute; inset: 70px 80px 120px; display: flex; align-items: center; justify-content: center; }
+  .frame { max-width: 100%; max-height: 100%; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.35); background: #fff; }
+  .frame { animation: kb 16s ease-out forwards; transform-origin: 50% 40%; } /* the whole card pushes, so its edge never cuts text */
+  .frame img { display: block; max-width: 1440px; max-height: 660px; }
+  .parts { display: flex; gap: 3px; background: #d5dbd9; }
+  .parts > div { overflow: hidden; background: #fff; }
+  @keyframes kb { from { transform: scale(1) } to { transform: scale(1.06) } }
+  .tag { position: absolute; left: 80px; top: 22px; font-size: 20px; letter-spacing: .01em; color: #a9c2bc; display: flex; gap: 10px; align-items: center; }
+  .tag i { width: 10px; height: 10px; border-radius: 5px; background: #f2b544; display: inline-block; }
+</style></head><body>
+<div class="tag fade"><i></i><span id="label"></span></div>
+<div class="stage"><div class="frame"><img id="img" alt=""></div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("img").src = "../../apps/web/public/img/" + q.get("img");
+  document.getElementById("label").textContent = q.get("label") || "";
+  const img = document.getElementById("img");
+  if (q.get("w")) { img.style.width = q.get("w") + "px"; img.style.maxWidth = "none"; } // short, wide shots: show them large
+  if (q.get("fx")) document.querySelector(".frame").style.transformOrigin = `${q.get("fx")}% ${q.get("fy") ?? 50}%`; // where the slow push heads
+  // parts=a-b,c-d: show only these column ranges of the screenshot (in its own pixels), side by side, at `scale`
+  if (q.get("parts")) img.addEventListener("load", () => {
+    const s = Number(q.get("scale") ?? 1), row = document.createElement("div");
+    row.className = "parts";
+    for (const r of q.get("parts").split(",")) {
+      const [a, b] = r.split("-").map(Number), d = document.createElement("div"), c = img.cloneNode();
+      d.style.width = (b - a) * s + "px";
+      Object.assign(c.style, { width: img.naturalWidth * s + "px", maxWidth: "none", maxHeight: "none", marginLeft: -a * s + "px" });
+      d.appendChild(c); row.appendChild(d);
+    }
+    img.replaceWith(row);
+  });
+</script>
+</body></html>

@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/", label: "Demo" },
   { href: "/scale", label: "Load tests" },
   { href: "/n8n", label: "n8n edition" },
+  { href: "/video", label: "Video" },
   // /admin is the owner's page (token sign-in), so it stays out of the visitors' menu.
 ];
 

@@ -15,3 +15,8 @@ suite/out/
 packages/db/src/generated/
 apps/web/AGENTS.md
 .logs/
+
+# video build: voice model, takes and renders (the final mp4 is copied to apps/web/public)
+video/work/
+video/out/
+__pycache__/

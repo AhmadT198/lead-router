@@ -14,12 +14,12 @@ export const RUNS = [
   { run: "Throughput, 2 workers", load: "50/s for 60 s", requests: 3000, intake: "10.1 ms", p50: "22.8 s", p95: "43.2 s", done: "105.3 s", hubspot: 531, peak: 57 },
   { run: "Throughput, 4 workers", load: "50/s for 60 s", requests: 3000, intake: "8.0 ms", p50: "0.64 s", p95: "0.86 s", done: "60.6 s", hubspot: 540, peak: 91 },
   { run: "Burst, 4 workers", load: "1,000 in 10 s", requests: 1000, intake: "27.4 ms", p50: "4.44 s", p95: "6.59 s", done: "16.7 s", hubspot: 150, peak: 91 },
-  { run: "Burst, one worker killed at 5 s", load: "1,000 in 10 s", requests: 1000, intake: "22.9 ms", p50: "4.18 s", p95: "8.39 s", done: "29.0 s", hubspot: 159, peak: 90 },
+  { run: "Burst, one worker stopped at 5 s (crash test)", load: "1,000 in 10 s", requests: 1000, intake: "22.9 ms", p50: "4.18 s", p95: "8.39 s", done: "29.0 s", hubspot: 159, peak: 90 },
 ] as const;
 
 export const HUBSPOT_LIMIT = 100; // per rolling 10 s, enforced by the mock with 429s
 /** `pnpm hubspot:check` against a real free HubSpot account: 5 fake messages, read back, 13 checks. */
-export const HUBSPOT_CHECK = { on: "21 Dec 2026", messages: 5, checks: 13, medianMs: (timings as { hubspot: { medianMs: number } }).hubspot.medianMs } as const;
+export const HUBSPOT_CHECK = { on: "21 Dec 2026", messages: 5, checks: 14, medianMs: (timings as { hubspot: { medianMs: number } }).hubspot.medianMs } as const;
 export const HUBSPOT_BUDGET = 90; // what the workers allow themselves, shared in Redis
 
 /** A burst: 1,000 requests = 847 people + 92 of them again on a second channel + 61 exact re-sends. */

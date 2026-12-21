@@ -33,7 +33,8 @@
     "n8n:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile n8n up -d n8n",
     "record:timings": "tsx --env-file=.env scripts/record-timings.ts",
     "hubspot:setup": "tsx --env-file=.env scripts/hubspot-setup.ts",
-    "hubspot:check": "tsx --env-file=.env scripts/hubspot-check.ts"
+    "hubspot:check": "tsx --env-file=.env scripts/hubspot-check.ts",
+    "real:check": "tsx --env-file=.env scripts/hubspot-check.ts --slack --sheet"
   },
   "dependencies": {
     "@lr/adapters": "workspace:*",

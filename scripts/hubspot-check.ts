@@ -9,11 +9,18 @@
 // Then it reads everything back from HubSpot and checks it. The records stay in HubSpot so you can look at them; their
 // ids are saved outside the repo, and `pnpm hubspot:check --cleanup` deletes them. Local rows are removed at the end.
 // Also writes the HubSpot step's real time to fixtures/recordings/live-timings.json. Never prints the key.
+//
+// `pnpm real:check` (= hubspot:check --slack --sheet) also uses the real Slack and Google Sheet: the four hot messages
+// post an alert to SLACK_CHANNEL, every message appends a row to SHEET_ID, and both are read back from the services.
+const SLACK = process.argv.includes("--slack");
+const SHEET = process.argv.includes("--sheet");
+if (SLACK) process.env.SLACK_MODE = "real";
+if (SHEET) process.env.SHEETS_MODE = "real";
 process.env.CRM_MODE = "hubspot";
 process.env.CRM_SYNC = "inline"; // send each lead now, through the step itself, and touch no other queued rows
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import type { Crm, InboundMessage, LeadExtraction } from "@lr/core";
+import { leadId as leadIdOf, type Crm, type InboundMessage, type LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
 import { closeDeps, closeQueue, defaultTenant, getDeps, runLead, setDeps } from "@lr/service";
 
@@ -53,7 +60,7 @@ const u2 = { name: "Demo user 2", email: `demo-user-2.${run}@example.org` };
 
 const x = (o: Partial<LeadExtraction>): LeadExtraction => ({
   name: null, company: null, email: null, phone: null, need: "", budget: null, timeline: null, urgency: "medium", language: "en",
-  score: 60, reason: "hubspot:check fixed answer", suggestedReply: "Thanks, we'll be in touch.", isSpam: false, ...o,
+  score: 60, reason: "Test run with fake data (real:check)", suggestedReply: "Thanks, we'll be in touch.", isSpam: false, ...o,
 });
 const answers = new Map<string, LeadExtraction>();
 const llm = { async extract(m: InboundMessage) { return { value: answers.get(m.body)!, model: "hubspot-check:fixed" }; } };
@@ -63,10 +70,11 @@ const real = getDeps().crm; // built exactly as the app builds it: real URL, key
 const timed: Crm = { async upsertBatch(items) { const t = performance.now(); const r = await real.upsertBatch(items); callMs.push(Math.round(performance.now() - t)); return r; } };
 setDeps({
   llm, crm: timed,
-  notifier: { hotLead: async (a) => ({ id: `check:${a.leadId}` }) },
-  sheet: { append: async () => undefined, has: async () => false },
+  ...(!SLACK && { notifier: { hotLead: async (a) => ({ id: `check:${a.leadId}` }) } }),
+  ...(!SHEET && { sheet: { append: async () => undefined, has: async () => false } }),
   sender: { send: async () => ({ id: "check" }) },
 });
+const stepOut: { tier: string; notify?: { state: string; result: unknown }; sheet?: { state: string; result: unknown } }[] = [];
 
 const tenant = await defaultTenant();
 const messageIds: string[] = [];
@@ -80,6 +88,8 @@ async function send(n: number, channel: "email" | "whatsapp" | "form", from: { n
   await runLead(m.id);
   const lead = await db().lead.findUniqueOrThrow({ where: { messageId: m.id }, include: { steps: true } });
   const crm = lead.steps.find((s) => s.step === "crm");
+  const pick = (n: string) => { const s = lead.steps.find((x) => x.step === n); return s && { state: s.state, result: (s.detail as { result?: unknown } | null)?.result } };
+  stepOut.push({ tier: lead.tier!, notify: pick("notify"), sheet: pick("sheet") });
   console.log(`message ${n} (${channel}): crm step ${crm?.state}${callMs.length ? `, HubSpot ${callMs.at(-1)} ms` : ""}`);
   if (crm?.state !== "done") throw new Error(`message ${n}: the HubSpot step did not finish: ${JSON.stringify(crm)}`);
 }
@@ -125,6 +135,30 @@ try {
     return !!d && !!c && !!assoc.find((a) => a.from.id === d.id)?.to.some((t) => String(t.toObjectId) === c.id);
   };
   check(linked(c1.key, c1.key) && linked(`${c1.key}:2`, c1.key) && linked(c2.key, c2.key), "each deal is linked to the right contact");
+  if (SLACK) {
+    const slack = getDeps().notifier;
+    const hot = stepOut.filter((o) => o.tier === "hot");
+    check(hot.every((o) => o.notify?.state === "done" && typeof o.notify.result === "string"), `each hot message posted one Slack alert (${hot.length} hot)`);
+    check(stepOut.filter((o) => o.tier !== "hot").every((o) => o.notify?.state === "skipped"), "the message that isn't hot posted no alert");
+    let found = 0;
+    try {
+      for (const n of messageIds.keys()) {
+        if (stepOut[n]!.tier !== "hot") continue;
+        const m = await db().inboundMessage.findUniqueOrThrow({ where: { id: messageIds[n]! } });
+        if ((await slack.alreadyPosted!(leadIdOf(m.channel, m.externalId))) === stepOut[n]!.notify?.result) found++;
+      }
+      check(found === hot.length, `read back from Slack: ${found} of ${hot.length} alerts are in the channel`);
+    } catch (e) {
+      // The app reads the channel the same way before a retry, so this is a real setup problem, not just the check's.
+      check(false, `read back from Slack failed: ${(e as Error).message}`);
+    }
+  }
+  if (SHEET) {
+    const sheet = getDeps().sheet;
+    let rows = 0;
+    for (const id of messageIds) { const m = await db().inboundMessage.findUniqueOrThrow({ where: { id } }); if (await sheet.has(leadIdOf(m.channel, m.externalId))) rows++; }
+    check(stepOut.every((o) => o.sheet?.state === "done") && rows === 5, `read back from the Google Sheet: ${rows} of 5 messages have a row`);
+  }
   check(callMs.length === 5, `HubSpot was called once per message (${callMs.length} syncs, 3 requests each)`);
 } finally {
   // Local rows only (HubSpot keeps its records for you to look at).

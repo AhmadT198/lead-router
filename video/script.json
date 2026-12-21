@@ -1,0 +1,105 @@
+{
+  "title": "Lead Router: reliable AI lead intake for WhatsApp, web forms and email",
+  "scenes": [
+    {
+      "id": "title",
+      "chapter": "What it is",
+      "say": "This is Leed Router. Inquiries come in on WhatsApp, a web form and email. An AI reads and scores each one, and every person gets exactly one record. This is a demo, and all the data is made up.",
+      "caption": "This is Lead Router. Inquiries come in on WhatsApp, a web form and email. An AI reads and scores each one, and every person gets exactly one record. This is a demo, and all the data is made up."
+    },
+    {
+      "id": "send",
+      "chapter": "A lead arrives",
+      "say": "A dental clinic writes on WhatsApp. They want a chatbot, the budget is about two thousand dollars, and they need it soon. I send it."
+    },
+    {
+      "id": "r_read",
+      "station": 0,
+      "say": "First, the AI reads the message and scores it ninety. That's a hot lead."
+    },
+    {
+      "id": "r_match",
+      "station": 1,
+      "say": "Next, it's checked against people we already know. This one is new."
+    },
+    {
+      "id": "r_hubspot",
+      "station": 2,
+      "say": "Then it gets a HubSpot record."
+    },
+    {
+      "id": "r_slack",
+      "station": 3,
+      "say": "Because it's hot, the team gets a Slack alert."
+    },
+    {
+      "id": "r_follow",
+      "station": 4,
+      "say": "The AI drafts three follow-ups, for day zero, two and five."
+    },
+    {
+      "id": "r_sheet",
+      "station": 5,
+      "say": "And it's added to the Google Sheet. In this demo, all of this is kept on the board instead of being sent."
+    },
+    {
+      "id": "card",
+      "chapter": "Follow-ups",
+      "say": "On Require approval, nothing goes out until I approve it. I approve the first one."
+    },
+    {
+      "id": "reply",
+      "say": "I skip ahead two days. Then the lead writes back. The follow-ups that haven't gone out yet are cancelled, so nobody gets chased after they've replied."
+    },
+    {
+      "id": "merge",
+      "chapter": "Same person, any channel",
+      "say": "Now the same person fills in the web form. They're matched by phone number and merged into the same card, not added twice."
+    },
+    {
+      "id": "real",
+      "chapter": "Real integrations",
+      "say": "Here is the same flow with the real services connected, using test data."
+    },
+    {
+      "id": "hs_contact",
+      "label": "Real HubSpot account · test data",
+      "say": "In HubSpot, each person is one contact. Demo user one asked about a website, then sixteen days later asked for an online shop. That's two deals, on one contact."
+    },
+    {
+      "id": "hs_deal",
+      "label": "Real HubSpot account · test data",
+      "say": "Each deal carries the AI's score and tier, so the sales team starts with the hottest leads."
+    },
+    {
+      "id": "hs_board",
+      "label": "Real HubSpot account · test data",
+      "say": "New deals start in the first stage of the pipeline, so they show up on the board straight away."
+    },
+    {
+      "id": "slack",
+      "label": "Real Slack · test data",
+      "say": "Hot leads reach Slack at once, with the score, what they need and their budget."
+    },
+    {
+      "id": "sheet",
+      "label": "Real Google Sheet · test data",
+      "say": "And every lead, hot or not, gets a row in the Google Sheet."
+    },
+    {
+      "id": "scale",
+      "chapter": "Under load",
+      "say": "Then we load-tested it. A thousand inquiries arrived within ten seconds, and every one landed exactly once, without going over HubSpot's limit. We also tested a crash on purpose: we shut down one worker halfway through a burst, and the others finished its work, with nothing lost and nothing sent twice."
+    },
+    {
+      "id": "n8n",
+      "chapter": "Two editions",
+      "say": "If you want a simpler version, the same workflow is also built in n eight n. It's quicker to set up and change. The production version is for when volume, a shared HubSpot limit, or never sending twice really matter.",
+      "caption": "If you want a simpler version, the same workflow is also built in n8n. It's quicker to set up and change. The production version is for when volume, a shared HubSpot limit, or never sending twice really matter."
+    },
+    {
+      "id": "end",
+      "say": "You can try the demo yourself, and the code and test results are on GitHub."
+    }
+  ]
+}

@@ -8,9 +8,14 @@ const bricolage = localFont({ src: "./fonts/bricolage-grotesque-latin-wght-norma
 const publicSans = localFont({ src: "./fonts/public-sans-latin-wght-normal.woff2", variable: "--font-public", weight: "100 900", display: "swap" });
 const jetbrains = localFont({ src: "./fonts/jetbrains-mono-latin-wght-normal.woff2", variable: "--font-jetbrains", weight: "100 800", display: "swap" });
 
+const DESCRIPTION = "Inquiries from WhatsApp, a web form and email land on one board: read and scored by AI, matched to existing contacts, synced to HubSpot and followed up until they reply. Try the demo.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://lead-router-lilac.vercel.app"),
+  openGraph: { title: "Lead Router: reliable AI lead intake", description: DESCRIPTION, type: "website", siteName: "Lead Router" },
+  twitter: { card: "summary_large_image", title: "Lead Router: reliable AI lead intake", description: DESCRIPTION },
   title: { default: "Lead Router: reliable AI lead intake for WhatsApp, web forms and email", template: "%s · Lead Router" },
-  description: "Inquiries from WhatsApp, a web form and email land on one board: read and scored by AI, matched to existing contacts, synced to HubSpot and followed up until they reply. Try the demo.",
+  description: DESCRIPTION,
 };
 
 // The browser bar matches the ink header.
@@ -41,7 +46,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="border-t border-line">
           <div className="wrap flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-6 text-sm text-muted">
             <p>Demo Studio is a made-up business, and every lead here is fake.</p>
-            <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router">Source on GitHub</a>
+            <p className="flex flex-wrap gap-x-5 gap-y-1">
+              <a className="text-accent-text underline" href="/video">Watch the 3-minute video</a>
+              <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router">Source on GitHub</a>
+              <a className="text-accent-text underline" href="https://github.com/AhmadT198">Built by Ahmad Tamer</a>
+            </p>
           </div>
         </footer>
       </body>

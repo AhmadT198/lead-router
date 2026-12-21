@@ -9,7 +9,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-crash", q: "What if the server crashes halfway?",
     a: "Every inquiry is stored before anything else happens, and each step is recorded when it finishes. A job that dies is picked up again and carries on from its last finished step.",
-    proof: `A worker was killed ${KILL.killAtS} s into a burst of ${BURST.requests.toLocaleString("en-US")}: same counts at the end, nothing lost, nothing sent twice.`, href: "/scale#kill",
+    proof: `In a planned crash test, one worker was stopped ${KILL.killAtS} s into a burst of ${BURST.requests.toLocaleString("en-US")}: same counts at the end, nothing lost, nothing sent twice.`, href: "/scale#kill",
   },
   {
     id: "faq-twice", q: "What if the same person writes twice?",
@@ -19,7 +19,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-hubspot", q: "What ends up in HubSpot?",
     a: "Each person becomes one Contact, however many times and on whichever channels they write. Each request becomes a Deal linked to that Contact: its name and description say what they asked for, and Lead Router fields hold the tier (hot, warm, cold) and the AI's score. A new Deal starts in your pipeline's first stage, so it shows on your Deals board straight away. Replies within 14 days update the same Deal; a new request after 14 quiet days opens a second one. A budget in a currency your account doesn't use goes in the description, not the Amount. The demo on this page keeps these records on its own board instead of sending them, so visitors never write into a real account.",
-    proof: `Run against a real HubSpot account on ${HUBSPOT_CHECK.on}: ${HUBSPOT_CHECK.messages} test messages, all ${HUBSPOT_CHECK.checks} checks passed, about ${(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s per sync. See the screenshots.`, href: "/scale#crm",
+    proof: `Run end to end against a real HubSpot account, Slack channel and Google Sheet on ${HUBSPOT_CHECK.on}: ${HUBSPOT_CHECK.messages} test messages, all ${HUBSPOT_CHECK.checks} HubSpot and Sheet checks passed, a Slack alert for each hot lead, about ${(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s per HubSpot sync. See the screenshots.`, href: "/scale#crm",
   },
   {
     id: "faq-limit", q: "What if a busy hour hits HubSpot's rate limit?",

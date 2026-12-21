@@ -17,7 +17,7 @@ test("the demo script", async ({ page }) => {
 
   await page.getByRole("button", { name: /Dental clinic wants a chatbot/ }).click();
   await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
-  await expect(page.getByText("Received and queued.")).toBeVisible();
+  await expect(page.getByText("Received and queued.")).toBeVisible({ timeout: 10_000 }); // a board's first send waits for Cloudflare's bot check, up to 5 s
 
   const lead = card(page, "Demo user 1");
   await expect(lead.getByText("Hot lead · 90")).toBeVisible({ timeout: 20_000 });
@@ -232,6 +232,19 @@ test("the first screen offers the demo, and the demo starts one press from there
     await cta.click();
     await expect(page.getByRole("button", { name: "Send demo WhatsApp message" })).toBeInViewport();
   }
+});
+
+test("a video chapter jumps the video to its time, and /n8n offers no download", async ({ page }) => {
+  await page.goto("/video");
+  const video = page.locator("video");
+  await video.evaluate((v: HTMLVideoElement) => new Promise((ok) => (v.readyState >= 1 ? ok(null) : v.addEventListener("loadedmetadata", () => ok(null), { once: true }))));
+  const chapters = page.getByRole("list", { name: "Video chapters" }).getByRole("button");
+  expect(await chapters.count()).toBeGreaterThanOrEqual(3);
+  await chapters.last().click();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(60);
+  await page.goto("/n8n");
+  await expect(page.getByText(/Download the workflow/)).toHaveCount(0);
+  expect((await page.request.get("/api/n8n/workflow")).status()).toBe(404);
 });
 
 const PAGES = ["/", "/scale", "/n8n", "/admin", "/video"];

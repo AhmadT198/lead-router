@@ -156,7 +156,7 @@ export class SlackNotifier implements Notifier {
 }
 /** Same text as the n8n edition's Slack node. */
 export function hotLeadText(a: HotLeadAlert): string {
-  return `Hot lead · ${a.score}: ${a.name ?? a.contactKey}${a.company ? ` (${a.company})` : ""} – ${a.need}${a.budget ? ` Budget ${a.budget}.` : ""}`;
+  return `Hot lead · ${a.score}: ${a.name ?? a.contactKey}${a.company ? ` (${a.company})` : ""} – ${a.need}${a.budget ? `${/[.!?]$/.test(a.need) ? "" : "."} Budget ${a.budget}.` : ""}`;
 }
 
 // ---------- Google Sheets ----------

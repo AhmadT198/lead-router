@@ -207,7 +207,7 @@ const hot = add("Hot?", "n8n-nodes-base.if", 2.3, [2860, 300], ifTrue(`={{ $("Ma
 link(assoc, hot);
 const slack = add("Slack alert", "n8n-nodes-base.httpRequest", 4.4, [3080, 220],
   http("POST", `={{ ${env("LR_SLACK_BASE_URL")} }}/chat.postMessage`, `={{ JSON.stringify((() => { const t = $("Match or new contact").first().json; const b = t.x.budget;
-  return { channel: $env.LR_SLACK_CHANNEL, text: "Hot lead · " + t.x.score + ": " + (t.who.displayName || t.key) + (t.who.displayCompany ? " (" + t.who.displayCompany + ")" : "") + " – " + t.x.need + (b ? " Budget " + b.amount + " " + b.currency + "." : ""),
+  return { channel: $env.LR_SLACK_CHANNEL, text: "Hot lead · " + t.x.score + ": " + (t.who.displayName || t.key) + (t.who.displayCompany ? " (" + t.who.displayCompany + ")" : "") + " – " + t.x.need + (b ? (/[.!?]$/.test(t.x.need) ? "" : ".") + " Budget " + b.amount + " " + b.currency + "." : ""),
     metadata: { event_type: "lr_hot_lead", event_payload: { leadId: t.leadId, contactKey: t.key } } }; })()) }}`, "slack"), { credentials: SLACK });
 link(hot, slack, 0);
 

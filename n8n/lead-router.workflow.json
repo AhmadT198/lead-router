@@ -433,7 +433,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $(\"Match or new contact\").first().json; const b = t.x.budget;\n  return { channel: $env.LR_SLACK_CHANNEL, text: \"Hot lead · \" + t.x.score + \": \" + (t.who.displayName || t.key) + (t.who.displayCompany ? \" (\" + t.who.displayCompany + \")\" : \"\") + \" – \" + t.x.need + (b ? \" Budget \" + b.amount + \" \" + b.currency + \".\" : \"\"),\n    metadata: { event_type: \"lr_hot_lead\", event_payload: { leadId: t.leadId, contactKey: t.key } } }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $(\"Match or new contact\").first().json; const b = t.x.budget;\n  return { channel: $env.LR_SLACK_CHANNEL, text: \"Hot lead · \" + t.x.score + \": \" + (t.who.displayName || t.key) + (t.who.displayCompany ? \" (\" + t.who.displayCompany + \")\" : \"\") + \" – \" + t.x.need + (b ? (/[.!?]$/.test(t.x.need) ? \"\" : \".\") + \" Budget \" + b.amount + \" \" + b.currency + \".\" : \"\"),\n    metadata: { event_type: \"lr_hot_lead\", event_payload: { leadId: t.leadId, contactKey: t.key } } }; })()) }}",
         "options": {}
       },
       "credentials": {

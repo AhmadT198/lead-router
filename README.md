@@ -10,6 +10,8 @@ Both pass the same 20-lead test suite.
 The sample business is Demo Studio, a made-up web studio. Every lead in this repo is fake; the demo's samples are named "Demo user 1" and so on.
 
 **Live demo:** https://lead-router-lilac.vercel.app (Vercel, QStash, Supabase; nothing you send there leaves the app).
+**Video (under 3 min, with chapters):** https://lead-router-lilac.vercel.app/video, made with [video/](video/) (a Playwright take of
+the real app, an AI narration voice, ffmpeg).
 
 ## The business case
 
@@ -188,8 +190,8 @@ edition gets the same prompt.
 | Service | Settings | Also needed |
 |---|---|---|
 | Model | `AI_MODE=live`, `LLM_CHAIN`, `GOOGLE_API_KEY`, `NVIDIA_API_KEY` | Tried in order; a failing model falls through to the next |
-| HubSpot | `CRM_MODE=hubspot`, `HUBSPOT_TOKEN` (private app or service key: contacts and deals read/write, their schemas read/write), `HUBSPOT_CURRENCIES` (default `USD`) | `pnpm hubspot:setup` creates the `lr_*` fields and prints the pipeline and stage ids; `pnpm hubspot:check` sends 5 fake messages and checks what lands (`--cleanup` archives them) |
-| Slack | `SLACK_MODE=real`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` | Invite the bot to the channel |
+| HubSpot | `CRM_MODE=hubspot`, `HUBSPOT_TOKEN` (private app or service key: contacts and deals read/write, their schemas read/write), `HUBSPOT_CURRENCIES` (default `USD`) | `pnpm hubspot:setup` creates the `lr_*` fields and prints the pipeline and stage ids; `pnpm hubspot:check` sends 5 fake messages and checks what lands (`--cleanup` archives them); `pnpm real:check` does the same with the real Slack and Sheet too |
+| Slack | `SLACK_MODE=real`, `SLACK_BOT_TOKEN` (scopes `chat:write` and `channels:history`), `SLACK_CHANNEL_ID` | Invite the bot to the channel. Without `channels:history` a retried alert can't check whether it was already posted, so it waits instead of risking a double post |
 | Google Sheets, Gmail | `SHEETS_MODE=real`, `GMAIL_MODE=real`, OAuth client + `pnpm google:auth` | A refresh token from an OAuth app in "Testing" expires after about 7 days |
 | WhatsApp | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `FOLLOWUP_MODE=real` to send follow-ups | Point Meta's webhook at `/api/intake/whatsapp` |
 
@@ -210,6 +212,13 @@ edition gets the same prompt.
   on is refused (now kept in the description); an email on a reserved domain such as `.example` fails the whole
   batch (now retried without that email, which stays in `lr_email`). A Deal with no stage is accepted but shows on no
   board, so every new Deal gets one, in the n8n edition too.
+- **Slack and the Google Sheet were checked the same way (21 Dec 2026).** `pnpm real:check` runs the 5 messages
+  through the whole pipeline with the real Slack and Sheet as well, and reads the alerts and rows back. It took two
+  runs. In the first, the 3 hot messages each posted one Slack alert and the other two posted none, but reading the
+  alerts back failed: the bot lacks `channels:history`, which the check before a retry also needs (now documented in
+  `.env.example`). The second, with the real Sheet and no Slack, passed all 14 checks, with 5 of 5 rows read back. So
+  `pnpm real:check` has not passed end to end yet, and the check before a Slack retry is untested on the real API.
+  It also found the alert text ran the need into "Budget" without a full stop (fixed in both editions).
 - **Not run against real WhatsApp.** No account exists yet; the mock follows Meta's documented request shapes.
 - **Load tests:** one machine, at most 4 workers and 100 requests per second, with the mock model. The QStash
   backend and more than one web process were not load-tested.
@@ -230,6 +239,7 @@ edition gets the same prompt.
 - **Run `pnpm test` with no worker running.** The tests share the database with any local worker, whose HubSpot
   batch loop then claims the tests' outbox rows and makes the tracing and 429 tests fail now and then. CI runs the
   tests before it starts a worker.
-- **Not built yet:** the `/video` page.
+- **The browser tests need the internet:** a new board's first action waits for Cloudflare's bot check (its test keys
+  locally). On a poor connection, start the web app with `NEXT_PUBLIC_TURNSTILE_TEST=` to leave the check out.
 
 More: [DESIGN.md](DESIGN.md) (the UI's design system) and [PRODUCT.md](PRODUCT.md) (who the site is for).

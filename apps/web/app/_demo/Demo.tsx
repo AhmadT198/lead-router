@@ -171,7 +171,8 @@ export function Demo({ presets }: { presets: Preset[] }) {
       const what = `${c.name ?? "The lead"}'s ${DAY[f.n - 1] ?? "follow-up"} message`;
       if (action === "reject") return `${what} won't be sent.`;
       if (action === "edit") return `${what} is saved.`;
-      return r.outcome === "sent" ? `${what} is approved and sent.` : `${what} is approved: it goes out on its day.`;
+      if (r.outcome === "sent") return stateRef.current?.recordOnly ? `${what} is approved and recorded (nothing real is sent).` : `${what} is approved and sent.`;
+      return `${what} is approved: it goes out on its day.`;
     },
   );
   async function saveRules(b: RulesBody): Promise<{ ok: boolean; message: string }> {

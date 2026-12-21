@@ -1,5 +1,14 @@
 # Video walkthrough: shot list
 
+**Produced 21 Dec 2026** as `apps/web/public/lead-router-demo.mp4` (about 2:40), from [video/](../video/). The
+narration is `video/script.json` and the edit's shot list is `video/shots.md`; this older shot list is the plan it
+grew from. What changed: the voice is an AI-designed one (Qwen3-TTS); the route is narrated station
+by station, the frame holding on each station while its line plays; real HubSpot, Slack and Google Sheet screenshots
+(from `pnpm real:check`) replace live windows; an opening montage, chapter labels and soft UI sounds were added.
+Rebuild: run a local production build with `OUTBOUND=record` and a worker, then
+`python3 video/voice.py job`, voice it on Colab (see `video/voice.py`), `python3 video/voice.py install`,
+`node video/capture.mjs`, `python3 video/build.py`, and `python3 video/build.py --publish` to copy it into the site.
+
 About 3 minutes, screen recording with voice-over, 1080p. Use fake data only: the "Demo user" samples and the
 `pnpm hubspot:check` records. Before recording, hide the HubSpot account name, avatar and email (crop them, or use a
 browser profile with a neutral account name). Keep HubSpot's AI side panel (Breeze) closed: it greets you by your

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Download } from "lucide-react";
 import { PageHead, SectionHead } from "../_site/PageHead";
 import { RACE } from "../_site/proof";
 import workflow from "../../../../n8n/lead-router.workflow.json" with { type: "json" };
@@ -56,10 +55,7 @@ export default function N8n() {
           it lacks: rules you can edit per business, and approving follow-ups before they go (see the table below).
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <a className="btn btn-primary" href="/api/n8n/workflow" download>
-            <Download size={16} aria-hidden /> Download the workflow JSON
-          </a>
-          <a className="btn btn-secondary" href="https://github.com/AhmadT198/lead-router/blob/main/n8n/SETUP.md">Read the setup guide</a>
+          <a className="btn btn-primary" href="https://github.com/AhmadT198/lead-router/blob/main/n8n/SETUP.md">Read the setup guide</a>
         </div>
       </PageHead>
 

@@ -9,7 +9,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 export default function Scale() {
   return (
     <>
-      <PageHead title="1,000 inquiries arriving within 10 seconds, a worker killed halfway, nothing lost">
+      <PageHead title="1,000 inquiries arriving within 10 seconds, a worker stopped halfway on purpose, nothing lost">
         <p>
           Five runs with k6 against the production edition on one development machine, on {MEASURED_ON}. Every run passed every
           check: 0 lost, 0 duplicated, 0 HubSpot 429s, 0 dead letters, and one day-0 follow-up per contact, never two.
@@ -27,11 +27,13 @@ export default function Scale() {
         </p>
         <HubspotChart />
 
-        <SectionHead id="crm">What lands in HubSpot</SectionHead>
+        <SectionHead id="crm">What lands in HubSpot, Slack and the Sheet</SectionHead>
         <p className="mt-3 max-w-[68ch] text-muted">
-          The load tests use a stand-in HubSpot. This part ran against a real free HubSpot account on {HUBSPOT_CHECK.on}, with{" "}
-          <code>pnpm hubspot:check</code>: {HUBSPOT_CHECK.messages} fake messages from two made-up people, read back from HubSpot, and all{" "}
-          {HUBSPOT_CHECK.checks} checks passed. A sync (contact, deal, link) took about {(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s.
+          The load tests use stand-ins. This part ran through the whole pipeline against a real free HubSpot account, a real Slack
+          channel and a real Google Sheet on {HUBSPOT_CHECK.on}: {HUBSPOT_CHECK.messages} fake messages from two made-up people,
+          sent twice. In one run the three hot messages each posted one Slack alert and the other two (scores 74 and 35) posted none; in the other,
+          HubSpot and the Sheet were read back and all {HUBSPOT_CHECK.checks} checks passed. A HubSpot sync (contact, deal, link)
+          took about {(HUBSPOT_CHECK.medianMs / 1000).toFixed(1)} s.
         </p>
         <figure className="mt-6">
           <img src="/img/hubspot-contact-two-deals.png" width={1560} height={603} loading="lazy" alt="HubSpot contact record for Demo user 1, with a fake example.com email and phone number, and two linked deals in the right column, both in the Appointment Scheduled stage." className="h-auto w-full rounded-panel border border-line" />
@@ -45,10 +47,18 @@ export default function Scale() {
           <img src="/img/hubspot-deals-board.png" width={1568} height={716} loading="lazy" alt="HubSpot Deals board: three deals in the Appointment Scheduled column, including Demo Dental, a booking chatbot for the clinic, with an amount of $1,200." className="h-auto w-full rounded-panel border border-line" />
           <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">New Deals start in the pipeline&apos;s first stage, so they show on the board. The $1,200 budget was quoted in dollars and fills the Amount; the euro budgets went into the descriptions, because this account doesn&apos;t take euros.</figcaption>
         </figure>
+        <figure className="mt-8">
+          <img src="/img/slack-alert.png" width={1094} height={140} loading="lazy" alt="Three Slack messages from the Lead Router bot: Hot lead 82 and Hot lead 85 for Demo user 1 of Demo Bike Shop, a new website, budget 4000 EUR, and Hot lead 76 for an online shop for spare parts, budget 6500 EUR." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">The Slack alerts. Only hot leads (a score of 75 or more) post one, so the message scored 74 and Demo user 2&apos;s request (35) stayed quiet.</figcaption>
+        </figure>
+        <figure className="mt-8">
+          <img src="/img/sheets-rows.png" width={1568} height={152} loading="lazy" alt="Five rows in the Google Sheet: channel, contact key, merged and merged by, name, company, need, budget, urgency, language, score and tier for each of the five test messages." className="h-auto w-full rounded-panel border border-line" />
+          <figcaption className="mt-2 max-w-[68ch] text-sm text-muted">The Google Sheet gets a row for every message, hot or not. The merged column shows the reply and the WhatsApp message joining Demo user 1, the second by phone.</figcaption>
+        </figure>
 
-        <SectionHead id="kill">A worker killed mid-burst changed nothing but the time</SectionHead>
+        <SectionHead id="kill">Crash test: stopping a worker mid-burst changed nothing but the time</SectionHead>
         <p className="mt-3 max-w-[68ch] text-muted">
-          {KILL.killAtS} seconds into a burst, one of the four workers got SIGKILL with up to {KILL.inFlight} jobs in hand. Their job
+          A planned test after the load runs: {KILL.killAtS} seconds into a burst, one of the four workers got SIGKILL with up to {KILL.inFlight} jobs in hand. Their job
           locks expired after {KILL.lockS} s, the other workers took them over and skipped any step already finished; a send the dead
           worker had claimed was waited out and checked, never sent twice. The run ended with the same {fmt(BURST.messages)} messages
           and {fmt(BURST.contacts)} contacts as the run without a kill.
@@ -179,7 +189,7 @@ function KillTimeline() {
   const pct = (s: number) => `${(s / span) * 100}%`;
   const rows = [
     { label: "No kill", done: KILL.baselineDoneS, kill: false },
-    { label: "One worker killed", done: KILL.doneS, kill: true },
+    { label: "One worker stopped on purpose", done: KILL.doneS, kill: true },
   ];
   return (
     <figure className="mt-6 max-w-[880px]">

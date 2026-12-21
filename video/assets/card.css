@@ -1,0 +1,7 @@
+/* Full-screen cards for the video, in the site's colours (ink #0f3b35, paper #eef2ef, amber #f2b544). */
+@font-face { font-family: Bricolage; src: url("../../apps/web/app/fonts/bricolage-grotesque-latin-wght-normal.woff2"); font-weight: 200 800; }
+@font-face { font-family: Public; src: url("../../apps/web/app/fonts/public-sans-latin-wght-normal.woff2"); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; background: #0f3b35; color: #eef2ef; font-family: Public, sans-serif; overflow: hidden; }
+.fade { opacity: 0; animation: in .7s cubic-bezier(.22,1,.36,1) forwards; }
+.d1 { animation-delay: .25s } .d2 { animation-delay: .5s } .d3 { animation-delay: .75s }
+@keyframes in { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
