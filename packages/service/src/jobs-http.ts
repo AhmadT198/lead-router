@@ -1,8 +1,8 @@
 // QStash's side of the queue: it POSTs each job to /api/jobs/<name>. The route checks the signature, runs the same
 // handler a BullMQ worker would, and answers 2xx (done) or 5xx (QStash retries). On the last retry the job goes to
 // the dead-letter table first, as with BullMQ.
-import { timingSafeEqual } from "node:crypto";
 import { verifyQStash } from "@lr/adapters";
+import { same } from "./admin-auth";
 import { config } from "./config";
 import { sendFollowup } from "./followups";
 import { deadLetter, processLead } from "./jobs";
@@ -38,17 +38,14 @@ export async function jobPost(req: Request, name: string): Promise<Response> {
     if (retried >= c.QSTASH_RETRIES) {
       // dedupeId as BullMQ records it (the job's own id), so a replay re-sends with the same key.
       const id = String(payload.messageId ?? (payload.followupId ? `followup-${payload.followupId}` : ""));
-      await deadLetter({ name, id, data: payload, attemptsMade: retried + 1 }, err).catch(() => undefined);
+      const end = await deadLetter({ name, id, data: payload, attemptsMade: retried + 1 }, err).catch(() => undefined);
+      if (end === "continued") return json(200, { ok: true, result: "continued without the AI" });
     }
     return json(500, { ok: false, error: err.message.slice(0, 300) });
   }
 }
 
-const bearer = (req: Request, secret: string) => {
-  const got = req.headers.get("authorization") ?? "";
-  const want = `Bearer ${secret}`;
-  return !!secret && got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
-};
+const bearer = (req: Request, secret: string) => !!secret && same(req.headers.get("authorization") ?? "", `Bearer ${secret}`);
 export const cronAuthorized = (req: Request) => bearer(req, config().CRON_SECRET);
 
 /** The sweeper as an endpoint, for deployments without a worker (called by a scheduler with CRON_SECRET). */

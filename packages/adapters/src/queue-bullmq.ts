@@ -61,7 +61,7 @@ export class BullMqQueue implements Queue {
 }
 
 export type Handler = (payload: Record<string, unknown>, job: Job) => Promise<unknown>;
-export type FinalFailure = (job: Job, err: Error) => Promise<void>;
+export type FinalFailure = (job: Job, err: Error) => Promise<unknown>;
 
 /** Starts a worker for one queue. `onFinalFailure` runs once a job has used all its attempts. */
 export function startWorker(name: JobName, handler: Handler, o: BullOptions & { concurrency: number; onFinalFailure: FinalFailure; lockDurationMs?: number }): Worker {

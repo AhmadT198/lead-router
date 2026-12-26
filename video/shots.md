@@ -19,6 +19,6 @@ captions bottom centre, except on the route, where they sit in the empty left co
 | 6 | Same person, any channel (chapter) | web form → "Merged, same phone" | punch-in 1.6× on the badge | 2.2 s | clicks | 10 s |
 | 7 | Real integrations (chapter) | /scale "What lands in HubSpot, Slack and the Sheet" | fade through ink, short scroll | — | whoosh | 5 s |
 | 8–12 | Real HubSpot ×3, Slack, Sheet (test data) | screenshot cards on ink with a label | 6 % slow push | — | whoosh per card | 34 s |
-| 13 | Under load (chapter) | /scale: limit chart, crash-test timeline | punch-ins 1.3× on both figures | 2.6 s, 3.2 s | whoosh | 19 s |
+| 13 | Under load (chapter) | /scale: the real run's counts and finish times, then the crash-test timeline | punch-ins 1.3× on all three | 6.5 s, 4.5 s, 3.2 s | whoosh | 25 s |
 | 14 | Two editions (chapter) | /n8n: page head, comparison table | scroll | — | whoosh | 14 s |
 | 15 | End card | Demo and Code links | — | 7 s (poster frame) | whoosh | 7 s |

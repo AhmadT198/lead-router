@@ -12,7 +12,7 @@
 //     refused once the day's model budget is spent. Locally, in CI and on kind none of this applies.
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { DEFAULT_SCORING_RULE_LIST, DEFAULT_WRITING_RULES, parseEmail, parseForm, RULE_MAX_CHARS, RULES_MAX, sameRules, type InboundMessage } from "@lr/core";
+import { DEFAULT_SCORING_RULE_LIST, DEFAULT_WRITING_RULES, parseEmail, parseForm, RULE_MAX_CHARS, RULES_MAX, sameRules, type InboundMessage, type Review } from "@lr/core";
 import { db, Prisma } from "@lr/db";
 import { byId, PRESETS, REPLY_TEXT } from "./demo-presets";
 export { REPLY_TEXT };
@@ -25,6 +25,7 @@ import { boardRules, RuleList, type BoardRules } from "./rules";
 import { recordingFor } from "./recorded";
 import { budgetLeft, clientIp, hit, humanCheck, humanCheckOn, LimitedError, LimitsDownError, networkKey } from "./limits";
 import { intake, type IntakeResult } from "./intake";
+import { releaseSpam } from "./pipeline";
 import { queue } from "./queue";
 import { defaultTenant } from "./tenant";
 
@@ -197,7 +198,7 @@ export async function demoState(sandboxId: string) {
 
   const view = (m: (typeof messages)[number]) => {
     const l = m.lead;
-    const x = (l?.extracted ?? null) as null | { need?: string | null; budget?: { amount: number; currency: string } | null; timeline?: string | null; language?: string | null; urgency?: string | null; company?: string | null };
+    const x = (l?.extracted ?? null) as null | { need?: string | null; budget?: { amount: number; currency: string } | null; timeline?: string | null; language?: string | null; urgency?: string | null; company?: string | null; review?: Review[] };
     return {
       id: m.id, channel: m.channel, body: m.body, fromName: m.fromName, receivedAt: m.receivedAt.toISOString(), createdAt: m.createdAt.toISOString(),
       status: m.status, contactId: l?.contactId ?? null,
@@ -210,7 +211,7 @@ export async function demoState(sandboxId: string) {
       lead: l && {
         id: l.id, tier: l.tier, score: l.score, reason: l.reason, suggestedReply: l.suggestedReply, model: l.model,
         merged: l.merged, mergedBy: l.mergedBy, completedAt: l.completedAt?.toISOString() ?? null,
-        need: x?.need ?? null, budget: x?.budget ?? null, timeline: x?.timeline ?? null, language: x?.language ?? null, urgency: x?.urgency ?? null,
+        need: x?.need ?? null, budget: x?.budget ?? null, timeline: x?.timeline ?? null, language: x?.language ?? null, urgency: x?.urgency ?? null, review: x?.review ?? [],
       },
       steps: (l?.steps ?? []).map((s) => ({
         step: s.step, state: s.state, attempts: s.attempts,
@@ -419,6 +420,13 @@ export const demoFollowupPost = (req: Request) => withSandbox(req, async (sb, bo
   const r = await decideFollowup(sb, b.data.id, b.data, new Date(Date.now() + (await offsetMs(sb))));
   return r ? json(200, { ok: true, ...r }) : json(404, { ok: false, error: "That follow-up isn't waiting on your board any more (it was sent, stopped, or the board was reset)." });
 }, { create: true });
+
+// ---------- POST /api/demo/not-spam ----------
+export const demoNotSpamPost = (req: Request) => withSandbox(req, async (sb, body) => {
+  const id = z.uuid().safeParse(body?.leadId);
+  const r = id.success ? await releaseSpam(sb, id.data) : null;
+  return r ? json(200, { ok: true }) : json(404, { ok: false, error: "That message isn't in your filtered list any more." });
+}, { create: true }); // not create:false: that answers 200 with an empty board when this one is gone
 
 // ---------- POST /api/demo/reset ----------
 export const demoResetPost = (req: Request) => withSandbox(req, async (sb) => {

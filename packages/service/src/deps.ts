@@ -13,9 +13,13 @@ import { allowlisted, MirrorCrm, recordedNotifier, recordedSender, recordedSheet
 import { metrics } from "./telemetry";
 
 export type Deps = {
-  llm: Llm; crm: Crm; notifier: Notifier & { alreadyPosted?: (leadId: string) => Promise<string | null> };
-  sheet: SheetMirror; sender: FollowupSender; lock: Lock; hubspotLimiter: RollingLimiter; redis: RedisLite;
+  llm: Llm; crm: Crm; notifier: Notifier & { alreadyPosted?: (leadId: string, since?: Date) => Promise<string | null> };
+  sheet: SheetMirror; sender: FollowupSender; lock: Lock; hubspotLimiter: RollingLimiter; slackPace: RollingLimiter; sheetPace: RollingLimiter; redis: RedisLite;
 };
+
+/** time-status-random, one list entry per HubSpot answer; kept a day. Never fails the call it logs. */
+const logCall = (r: RedisLite, key: string, status: number) =>
+  r.eval("local t = redis.call('TIME') redis.call('RPUSH', KEYS[1], t[1] * 1000 + math.floor(t[2] / 1000) .. ':' .. ARGV[1]) return redis.call('EXPIRE', KEYS[1], 86400)", [key], [status]).catch(() => undefined);
 
 let deps: Deps | undefined;
 let overrides: Partial<Deps> = {};
@@ -33,16 +37,18 @@ export function getDeps(): Deps {
   const specs = c.AI_MODE === "mock" ? ["mock:mock"] : c.LLM_CHAIN.split(",").map((s) => s.trim()).filter(Boolean);
   // Live models count against the daily budget, every model tried; the mock costs nothing.
   const chain = new ChainLlm({
-    specs, keys: { google: c.GOOGLE_API_KEY, nvidia: c.NVIDIA_API_KEY, openrouter: c.OPENROUTER_API_KEY, mockBaseUrl: c.MOCK_BASE_URL },
+    specs, keys: { google: c.GOOGLE_API_KEY, nvidia: c.NVIDIA_API_KEY, openrouter: c.OPENROUTER_API_KEY, mockBaseUrl: c.MOCK_BASE_URL, vertex: { project: c.GOOGLE_VERTEX_PROJECT, location: c.GOOGLE_VERTEX_LOCATION } },
     beforeCall: c.AI_MODE === "mock" ? undefined : () => spendLlmCall(redis),
   });
   deps = {
     redis,
     hubspotLimiter,
+    slackPace: new RollingLimiter(redis, `${c.REDIS_PREFIX}:slack:pace`, 1, Math.max(1, c.SLACK_MS_PER_ALERT)),
+    sheetPace: new RollingLimiter(redis, `${c.REDIS_PREFIX}:sheet:pace`, 1, Math.max(1, c.SHEET_MS_PER_APPEND)),
     lock: new RedisLock(redis),
     // recorded: the replies recorded for the sample messages, then the live chain for anything else.
     llm: c.AI_MODE === "recorded" ? new RecordedLlm(chain) : chain,
-    crm: new HubSpotCrm({ baseUrl: c.CRM_MODE === "hubspot" ? "https://api.hubapi.com" : c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter, pipeline: c.HUBSPOT_PIPELINE, dealstage: c.HUBSPOT_DEALSTAGE, currencies: c.HUBSPOT_CURRENCIES, onStatus: (st) => metrics.hubspotRequests.inc({ status: String(st) }) }),
+    crm: new HubSpotCrm({ baseUrl: c.CRM_MODE === "hubspot" ? "https://api.hubapi.com" : c.HUBSPOT_BASE_URL, token: mock(c.CRM_MODE === "hubspot", c.HUBSPOT_TOKEN), limiter: hubspotLimiter, pipeline: c.HUBSPOT_PIPELINE, dealstage: c.HUBSPOT_DEALSTAGE, currencies: c.HUBSPOT_CURRENCIES, onStatus: (st) => { metrics.hubspotRequests.inc({ status: String(st) }); if (c.HUBSPOT_CALL_LOG === "1") void logCall(redis, `${c.REDIS_PREFIX}:hubspot:log`, st); } }),
     // Real mode talks to the real API whatever *_BASE_URL says (those point at the mocks in .env).
     notifier: new SlackNotifier({
       baseUrl: c.SLACK_MODE === "real" ? "https://slack.com/api" : c.SLACK_BASE_URL, token: mock(c.SLACK_MODE === "real", c.SLACK_BOT_TOKEN), channel: c.SLACK_CHANNEL, channelId: c.SLACK_CHANNEL_ID,

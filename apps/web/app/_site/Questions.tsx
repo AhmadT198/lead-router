@@ -3,7 +3,7 @@
 // Each question is a <details> dropdown, closed until clicked; a link to one (the proof strip's #faq-cost) opens it.
 import { ChevronDown } from "lucide-react";
 import { OpenFromLink } from "./OpenFromLink";
-import { BURST, HUBSPOT_CHECK, HUBSPOT_LIMIT, KILL, MEASURED_ON, RACE, RUNS, TOKENS } from "./proof";
+import { BURST, HUBSPOT_CHECK, HUBSPOT_LIMIT, KILL, MEASURED_ON, REAL, RACE, RUNS, TOKENS } from "./proof";
 
 const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; href?: string }[] = [
   {
@@ -24,12 +24,12 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   {
     id: "faq-limit", q: "What if a busy hour hits HubSpot's rate limit?",
     a: `All workers share one budget of 90 requests per 10 seconds, under HubSpot's ${HUBSPOT_LIMIT}. Past that, contacts wait in a queue and go out in bigger batches.`,
-    proof: `Peak at 50 leads a second: ${RUNS[2].peak} of ${HUBSPOT_LIMIT}, and not one rate-limit error.`, href: "/scale#hubspot",
+    proof: `On the real HubSpot, ${REAL.requests.toLocaleString("en-US")} inquiries in ${REAL.sentWithinS} s peaked at ${REAL.hubspotPeak} of ${HUBSPOT_LIMIT}. In the heaviest test, against a stand-in, the peak was ${RUNS[2].peak}. No rate-limit error in either.`, href: "/scale#hubspot",
   },
   {
     id: "faq-slack", q: "Will Slack ping me twice for one lead?",
-    a: "Each alert is keyed by the lead's id, so a retry finds the alert already sent and skips it. Only hot leads alert at all.",
-    proof: "One alert for every hot lead, and never two, checked on every load-test run. On the real Slack, a retry after a recreated crash found its alert and didn't post again.", href: "/scale#crm",
+    a: "Each alert is keyed by the lead's id, so a retry finds the alert already sent and skips it. Only hot leads alert, plus any lead a person should check.",
+    proof: `In the ${REAL.requests.toLocaleString("en-US")}-inquiry test on the real Slack, ${REAL.hot} hot leads got ${REAL.hot} alerts, none twice, even though some calls to Slack got no answer.`, href: "/scale#real",
   },
   {
     id: "faq-chase", q: "Will it keep chasing a lead who already replied?",
@@ -37,9 +37,14 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
     proof: "Try it above: skip ahead, then reply as the lead.", href: "#demo",
   },
   {
+    id: "faq-wrong", q: "What if the AI gets one wrong?",
+    a: "Its answer is checked against the message before anything happens. A person is only filtered as spam if the message itself also reads like a sales pitch or a scam; otherwise they stay a lead, you get an alert to check them, and nothing is sent until you approve it. An email, phone number, name or company the AI made up isn't used, and a budget that isn't in the message is pointed out. If the AI never answers, the lead still arrives, marked unread. It can still misjudge a score, but no one is dropped on its word alone, and filtered messages stay listed with a Not spam button.",
+    proof: `In the ${REAL.requests.toLocaleString("en-US")}-inquiry test, before this check existed, the AI called ${REAL.calledSpam} real customers spam. Run over those saved answers, the check keeps all ${REAL.calledSpam}.`, href: "/scale#real",
+  },
+  {
     id: "faq-cost", q: "What does the AI cost per lead?",
-    a: `One model call reads each inquiry: about ${TOKENS.input.toLocaleString("en-US")} tokens in (the instructions and the message) and ${TOKENS.output} out (the lead record and the three follow-up drafts). Every score comes with the model's reason, and spam still gets a sheet row, so you can check what it decided.`,
-    proof: `Average of ${TOKENS.reads} sample reads by ${TOKENS.model}, recorded ${TOKENS.on}.`,
+    a: `One model call reads each inquiry, and a second one writes the three follow-ups for a new lead: together about ${TOKENS.input.toLocaleString("en-US")} tokens in (the instructions, the message and the facts) and ${TOKENS.output} out. Every score comes with the model's reason, and spam still gets a sheet row, so you can check what it decided.`,
+    proof: `Average of ${TOKENS.reads} sample leads by ${TOKENS.model}, recorded ${TOKENS.on}.`,
   },
 ];
 
@@ -66,7 +71,7 @@ export function Questions() {
       </div>
       <OpenFromLink ids={QUESTIONS.map((x) => x.id)} />
       <p className="mt-6 text-xs text-muted">
-        Load tests ran on one machine on {MEASURED_ON}, with HubSpot and the AI model mocked; the details are on <a href="/scale" className="underline">Load tests</a>.
+        The {REAL.requests.toLocaleString("en-US")}-inquiry test used the real services on {REAL.on}; the crash and scaling tests used stand-ins on {MEASURED_ON}. Details are on <a href="/scale" className="underline">Load tests</a>.
       </p>
     </section>
   );

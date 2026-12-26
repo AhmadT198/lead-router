@@ -1,7 +1,7 @@
 import { demoPresets } from "@lr/service/demo-presets";
 import { ArrowDown } from "lucide-react";
 import { Demo } from "./_demo/Demo";
-import { MEASURED_ON, PROOF, TOKENS } from "./_site/proof";
+import { REAL, PROOF, TOKENS } from "./_site/proof";
 import { Questions } from "./_site/Questions";
 
 export const dynamic = "force-dynamic";
@@ -48,8 +48,8 @@ function Proof({ className }: { className: string }) {
         ))}
       </ul>
       <p className="mt-3 text-xs text-muted">
-        Load tests ran on one machine on {MEASURED_ON}, with HubSpot and the AI model mocked; the demo below is a separate
-        setup. Tokens: average of {TOKENS.reads} reads by {TOKENS.model}, recorded {TOKENS.on}. <a href="/scale" className="underline">How the tests were run</a>
+        The {REAL.requests.toLocaleString("en-US")}-inquiry test ran on one machine on {REAL.on}, with made-up leads and the real services; the demo below is a
+        separate setup. Tokens: average of {TOKENS.reads} sample leads by {TOKENS.model}, recorded {TOKENS.on}. <a href="/scale" className="underline">How the tests were run</a>
       </p>
     </section>
   );

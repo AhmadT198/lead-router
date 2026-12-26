@@ -2,14 +2,22 @@
 import type {
   Crm, CrmContactInput, CrmDealInput, FollowupMessage, FollowupSender, HotLeadAlert, Notifier, SheetMirror, SheetRow, TokenBucket,
 } from "@lr/core";
-import { SHEET_COLUMNS } from "@lr/core";
+import { HOT_AT, SHEET_COLUMNS } from "@lr/core";
 
 export class HttpError extends Error {
   constructor(readonly status: number, readonly body: string, readonly service: string) { super(`${service} answered ${status}: ${body.slice(0, 200)}`); }
 }
+/**
+ * The request may or may not have gone through (no answer, or a 5xx). For a call that isn't safe to repeat, the
+ * sender must look before it sends again.
+ */
+export class UnknownOutcome extends Error {}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Call = { service: string; method: string; url: string; headers?: Record<string, string>; body?: unknown; limiter?: TokenBucket; onStatus?: (s: number) => void };
+type Call = { service: string; method: string; url: string; headers?: Record<string, string>; body?: unknown; limiter?: TokenBucket; onStatus?: (s: number) => void;
+  /** Repeating it would make a second copy (a Slack post, a new sheet row): only a 429, which did nothing, is retried here. */
+  once?: boolean;
+};
 
 /** One HTTP call with the retries every outbound service gets: 429 (honouring Retry-After) and 5xx/network. */
 async function call<T>(c: Call, attempts = 6): Promise<T> {
@@ -23,12 +31,16 @@ async function call<T>(c: Call, attempts = 6): Promise<T> {
         headers: { ...(c.body !== undefined ? { "content-type": "application/json" } : {}), ...c.headers },
         body: c.body !== undefined ? JSON.stringify(c.body) : undefined,
       });
-    } catch (e) { last = e; await sleep(backoff(i)); continue; }
+    } catch (e) {
+      if (c.once) throw new UnknownOutcome(`${c.service} gave no answer: ${String((e as Error).message ?? e)}`);
+      last = e; await sleep(backoff(i)); continue;
+    }
     c.onStatus?.(r.status);
     if (r.ok) return (r.status === 204 ? undefined : await r.json()) as T;
     const text = await r.text();
     last = new HttpError(r.status, text, c.service);
     if (r.status === 429) { await sleep(retryAfterMs(r.headers.get("retry-after")) ?? backoff(i)); continue; }
+    if (r.status >= 500 && c.once) throw new UnknownOutcome(`${c.service} answered ${r.status}`);
     if (r.status >= 500) { await sleep(backoff(i)); continue; }
     throw last; // 4xx: retrying won't help
   }
@@ -125,6 +137,7 @@ export function dealProps(d: CrmDealInput, currencies: string[]): Record<string,
 }
 
 // ---------- Slack ----------
+const HISTORY_PAGES = 25;
 export type SlackOptions = { baseUrl: string; token: string; channel: string; channelId?: string };
 export class SlackNotifier implements Notifier {
   /** conversations.history needs the channel's ID (C0…), not "#name": configured, or learned from the first post. */
@@ -132,7 +145,7 @@ export class SlackNotifier implements Notifier {
   constructor(private o: SlackOptions) { this.channelId = o.channelId || undefined; }
   async hotLead(a: HotLeadAlert) {
     const r = await call<{ ok: boolean; ts?: string; channel?: string; error?: string }>({
-      service: "Slack", method: "POST", url: `${this.o.baseUrl}/chat.postMessage`, headers: { authorization: `Bearer ${this.o.token}` },
+      service: "Slack", method: "POST", once: true, url: `${this.o.baseUrl}/chat.postMessage`, headers: { authorization: `Bearer ${this.o.token}` },
       body: { channel: this.o.channel, text: hotLeadText(a), metadata: { event_type: "lr_hot_lead", event_payload: { leadId: a.leadId, contactKey: a.contactKey } } },
     });
     if (!r.ok) throw new HttpError(200, r.error ?? "not ok", "Slack");
@@ -143,20 +156,34 @@ export class SlackNotifier implements Notifier {
    * Reconcile: did an earlier attempt for this lead already post? Looks for our metadata in recent history.
    * Throws when Slack won't say (missing scope, unknown channel): "can't tell" must never read as "not posted",
    * or a retry would post twice. The job retries later instead.
+   * `since` is when the lead arrived: every message from then on is read, however many a busy channel has.
    */
-  async alreadyPosted(leadId: string): Promise<string | null> {
+  async alreadyPosted(leadId: string, since?: Date): Promise<string | null> {
     const channel = this.channelId ?? this.o.channel;
-    const r = await call<{ ok: boolean; error?: string; messages?: { ts: string; metadata?: { event_payload?: { leadId?: string } } }[] }>({
-      service: "Slack", method: "GET", url: `${this.o.baseUrl}/conversations.history?channel=${encodeURIComponent(channel)}&include_all_metadata=true&limit=200`,
-      headers: { authorization: `Bearer ${this.o.token}` },
-    });
-    if (!r.ok) throw new HttpError(200, `conversations.history: ${r.error ?? "not ok"} (set SLACK_CHANNEL_ID; needs channels:history)`, "Slack");
-    return r.messages?.find((m) => m.metadata?.event_payload?.leadId === leadId)?.ts ?? null;
+    const oldest = since ? `&oldest=${Math.floor(since.getTime() / 1000) - 60}` : ""; // a minute's margin for clock skew
+    let cursor = "";
+    for (let page = 0; page < HISTORY_PAGES; page++) {
+      const r = await call<{ ok: boolean; error?: string; messages?: { ts: string; metadata?: { event_payload?: { leadId?: string } } }[]; response_metadata?: { next_cursor?: string } }>({
+        service: "Slack", method: "GET", url: `${this.o.baseUrl}/conversations.history?channel=${encodeURIComponent(channel)}&include_all_metadata=true&limit=200${oldest}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
+        headers: { authorization: `Bearer ${this.o.token}` },
+      });
+      if (!r.ok) throw new HttpError(200, `conversations.history: ${r.error ?? "not ok"} (set SLACK_CHANNEL_ID; needs channels:history)`, "Slack");
+      const found = r.messages?.find((m) => m.metadata?.event_payload?.leadId === leadId);
+      if (found) return found.ts;
+      cursor = r.response_metadata?.next_cursor ?? "";
+      if (!cursor) return null;
+      if (!since && page === 0) return null; // no arrival time given: only the latest 200, as before
+    }
+    throw new Error(`Slack: more than ${HISTORY_PAGES * 200} messages since the lead arrived; can't tell whether its alert was posted`);
   }
 }
+// What a stranger wrote must stay plain text in Slack: unescaped, "<!channel>" would ping everyone and
+// "<https://…|HubSpot>" would hide a link. These three are the characters Slack asks to escape.
+const slackPlain = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** Same text as the n8n edition's Slack node. */
 export function hotLeadText(a: HotLeadAlert): string {
-  return `Hot lead · ${a.score}: ${a.name ?? a.contactKey}${a.company ? ` (${a.company})` : ""} – ${a.need}${a.budget ? `${/[.!?]$/.test(a.need) ? "" : "."} Budget ${a.budget}.` : ""}`;
+  const title = a.review && a.score < HOT_AT ? "Check this lead" : `Hot lead · ${a.score}`;
+  return slackPlain(`${title}: ${a.name ?? a.contactKey}${a.company ? ` (${a.company})` : ""} – ${a.need}${a.budget ? `${/[.!?]$/.test(a.need) ? "" : "."} Budget ${a.budget}.` : ""}${a.review ? `\nCheck: ${a.review}` : ""}`);
 }
 
 // ---------- Google Sheets ----------
@@ -167,16 +194,20 @@ export class SheetsMirror implements SheetMirror {
     const t = await this.o.accessToken?.();
     return t ? { authorization: `Bearer ${t}` } : {};
   }
-  async append(row: SheetRow) {
-    const r = row as unknown as Record<string, unknown>;
+  append(row: SheetRow) { return this.appendMany([row]); }
+  /** Any number of rows in one request (Google counts requests, not rows). All of them land, or none. */
+  async appendMany(rows: SheetRow[]) {
+    if (!rows.length) return;
     await call({
-      service: "Sheets", method: "POST", url: `${this.o.baseUrl}/v4/spreadsheets/${this.o.sheetId}/values/Leads!A1:append?valueInputOption=RAW`,
-      headers: await this.headers(), body: { values: [SHEET_COLUMNS.map((c) => r[c] ?? "")] },
+      service: "Sheets", method: "POST", once: true, url: `${this.o.baseUrl}/v4/spreadsheets/${this.o.sheetId}/values/Leads!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      headers: await this.headers(), body: { values: rows.map((row) => { const r = row as unknown as Record<string, unknown>; return SHEET_COLUMNS.map((c) => r[c] ?? ""); }) },
     });
   }
-  async has(leadId: string) {
+  async has(leadId: string) { return (await this.leadIds()).has(leadId); }
+  /** Every lead id in column A, to find rows an interrupted append already wrote. */
+  async leadIds(): Promise<Set<string>> {
     const r = await call<{ values?: unknown[][] }>({ service: "Sheets", method: "GET", url: `${this.o.baseUrl}/v4/spreadsheets/${this.o.sheetId}/values/Leads!A:A`, headers: await this.headers() });
-    return (r.values ?? []).some((v) => v[0] === leadId);
+    return new Set((r.values ?? []).map((v) => String(v[0])));
   }
 }
 

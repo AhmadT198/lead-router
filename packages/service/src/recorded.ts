@@ -3,7 +3,7 @@
 // the live chain, which counts against the daily budget. Recordings are keyed by bodyKey (prompt version plus the
 // normalized body), so editing the prompt makes them miss instead of replaying stale answers.
 import { nullWords } from "@lr/adapters";
-import { bodyKey, LeadExtraction, type InboundMessage, type Llm, type PromptRules } from "@lr/core";
+import { bodyKey, Drafts, factsKey, LeadExtraction, type DraftFacts, type InboundMessage, type Llm, type PromptRules } from "@lr/core";
 import recordings from "../../../fixtures/recordings/extract.json" with { type: "json" };
 
 export type Recording = { label?: string; model: string; recordedAt: string; ms?: number; value: unknown };
@@ -17,6 +17,13 @@ export function recordingFor(body: string, o: { ownRules?: boolean } = {}): { va
   if (!r || (o.ownRules && r.label !== "reply")) return null;
   const v = LeadExtraction.safeParse(r.value);
   return v.success ? { value: ownIdentityOnly(nullWords(v.data), body), model: `${r.model} (recorded ${r.recordedAt.slice(0, 10)})`, ...(r.ms != null && { liveMs: r.ms }) } : null;
+}
+
+/** The replies recorded for exactly these facts (a sample lead), if any. */
+export function recordedDrafts(facts: DraftFacts): { messages: string[]; model: string; liveMs?: number } | null {
+  const r = (recordings.drafts as Record<string, Recording>)[factsKey(facts)];
+  const v = Drafts.safeParse(r?.value);
+  return r && v.success ? { messages: v.data, model: `${r.model} (recorded ${r.recordedAt.slice(0, 10)})`, ...(r.ms != null && { liveMs: r.ms }) } : null;
 }
 
 /**
@@ -43,6 +50,15 @@ export class RecordedLlm implements Llm {
     // Recordings were made under the default rules: a board with its own rules gets a live answer.
     const r = recordingFor(msg.body, { ownRules: rules.custom });
     if (!r) return this.live.extract(msg, rules);
+    return this.paced(r);
+  }
+  async draft(facts: DraftFacts, rules: PromptRules) {
+    const r = rules.customWriting ? null : recordedDrafts(facts);
+    if (r) return this.paced(r);
+    if (!this.live.draft) throw new Error("no live model to write the replies");
+    return this.live.draft(facts, rules);
+  }
+  private async paced<T extends { liveMs?: number }>(r: T): Promise<T> {
     if (this.pace && r.liveMs) await new Promise((ok) => setTimeout(ok, Math.min(r.liveMs!, 15_000)));
     return r;
   }

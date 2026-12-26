@@ -266,3 +266,30 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("Not spam: a filtered message becomes a lead, with messages that wait for approval", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "WhatsApp" }).click();
+  await page.getByRole("button", { name: /Followers offer/ }).click();
+  await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();
+  await expect(page.getByRole("heading", { name: "Filtered as spam (1)" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("article h3", { hasText: "Demo sender" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Not spam/ }).click();
+  const lead = page.locator("article").filter({ has: page.getByRole("heading", { name: "Demo sender" }) });
+  await expect(lead).toBeVisible({ timeout: 20_000 });
+  await expect(lead.getByText(/a person marked it as not spam/)).toBeVisible();
+  await expect(lead.getByText(/Waiting for approval/)).toHaveCount(3, { timeout: 20_000 });
+  await expect(page.getByText(/All six stations/)).toBeVisible({ timeout: 20_000 }); // the route ran again, to the end
+  await expect(page.getByRole("heading", { name: /Filtered as spam/ })).toHaveCount(0);
+});
+
+test("every page and API answer carries the security headers, and doesn't name the framework", async ({ request }) => {
+  for (const path of ["/", "/admin", "/api/health"]) {
+    const h = (await request.get(path)).headers();
+    expect(h["x-frame-options"], path).toBe("DENY");
+    expect(h["content-security-policy"], path).toContain("frame-ancestors 'none'");
+    expect(h["x-content-type-options"], path).toBe("nosniff");
+    expect(h["x-powered-by"], path).toBeUndefined();
+  }
+});

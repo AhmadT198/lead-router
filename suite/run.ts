@@ -33,7 +33,7 @@ type Stats = {
   hubspot: { contacts: Record<string, string>[]; deals: Record<string, string>[]; duplicateCreates: { contacts: unknown[]; deals: unknown[] }; maxPer10s: number; rejected429: number };
   slack: { messages: { text: string; metadata?: unknown }[] };
   sheets: Record<string, unknown[][]>;
-  followups: { sent: number; byRecipient: Record<string, number> };
+  followups: { sent: number; byRecipient: Record<string, number>; messages: { text: string }[] };
 };
 const stats = async (): Promise<Stats> => (await fetch(`${MOCKS}/_stats`)).json() as Promise<Stats>;
 const rows = async () => (await stats()).sheets[SHEET] ?? [];
@@ -127,6 +127,10 @@ check(s.slack.messages.length === t.slackAlerts, `Slack alerts: ${s.slack.messag
 const wantFollowups = Object.fromEntries([...fu.runningContacts.map((k) => [k, 3]), ...fu.stoppedContacts.map((k) => [k, 1])].sort());
 const gotFollowups = Object.fromEntries(Object.entries(s.followups.byRecipient).sort());
 check(JSON.stringify(gotFollowups) === JSON.stringify(wantFollowups), `follow-ups by recipient: ${JSON.stringify(gotFollowups)}, want ${JSON.stringify(wantFollowups)}`);
+
+// The mock signs the replies its second call writes, so a built-in text (that call skipped or failed) shows here.
+const builtIn = s.followups.messages.filter((m) => !m.text.includes("(mock AI)")).length;
+check(builtIn === 0, `${builtIn} of ${s.followups.sent} follow-ups were built-in texts, not written by the AI`);
 
 const summary = {
   target, unit, leads: result,

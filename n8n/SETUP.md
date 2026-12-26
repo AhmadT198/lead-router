@@ -5,7 +5,7 @@ creates the contact and deal in HubSpot, alerts Slack about hot leads, writes ev
 follows up on day 0, 2 and 5. Follow-ups stop as soon as the lead writes again.
 
 Files:
-- `lead-router.workflow.json` is the main workflow (36 nodes).
+- `lead-router.workflow.json` is the main workflow (40 nodes).
 - `error.workflow.json` posts to a Slack alerts channel when any run fails.
 - `build.ts` generates both files from the shared rules (`code/lib.js`), prompt and schema. Don't edit the JSON by
   hand; edit the sources and rebuild.
@@ -82,7 +82,18 @@ edit: what makes a strong or weak lead for this business, and the default curren
 "hot" (Slack alert); 40 to 74 are "warm". The thresholds are in `HOT_AT` / `WARM_AT` at the top of the Code nodes,
 or in `code/lib.js` before you rebuild.
 
-## 6. Check it
+The follow-ups are written by a second AI node, **Write the replies (LLM)**, only for new contacts and from the checked facts,
+not the message. Its System message ends with "Writing rules": edit those to change the tone or the signature. If that
+node fails, each follow-up uses a short built-in English text.
+
+## 6. When the AI is wrong or silent
+
+The **Tier + identity** node checks each answer against the message (the same rules as the production edition). A lead it
+marks gets a Slack message starting "Check this lead" with the reason, the same note in HubSpot and the sheet, and **no
+automatic follow-ups**: write to them yourself. If the model doesn't answer after 3 tries, the lead goes on unread, marked
+the same way. A message filtered as spam only gets its sheet row; there is no "Not spam" button in this edition.
+
+## 7. Check it
 
 ```bash
 pnpm suite --target n8n --unit 30   # with LR_FOLLOWUP_UNIT_SECONDS=30: the shared 20-lead suite, about 4 minutes

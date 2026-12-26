@@ -102,8 +102,14 @@ export async function decideFollowup(sandboxId: string, id: string, a: ApprovalA
   return { followupId: id, outcome: "approved" };
 }
 
-/** Switching a board to Auto-send approves what was waiting, and sends what is already due. */
+/**
+ * Switching a board to Auto-send approves what was waiting, and sends what is already due. Except for a lead with
+ * something to check (core/safety.ts): its messages wait for a person whatever the mode.
+ */
 export async function approveAllWaiting(sandboxId: string, now: Date) {
-  await db().followup.updateMany({ where: { sandboxId, state: "scheduled", approval: "pending" }, data: { approval: "approved", approvedAt: now } });
+  const toCheck = await db().$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT "contactId"::text AS id FROM "Lead"
+    WHERE "sandboxId" = ${sandboxId} AND "contactId" IS NOT NULL AND NOT merged AND jsonb_array_length(coalesce(extracted->'review', '[]'::jsonb)) > 0`;
+  await db().followup.updateMany({ where: { sandboxId, state: "scheduled", approval: "pending", contactId: { notIn: toCheck.map((c) => c.id) } }, data: { approval: "approved", approvedAt: now } });
   return runDueFollowups({ sandboxId, now });
 }

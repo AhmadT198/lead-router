@@ -3,8 +3,8 @@
 // twice (the database decides duplicates, side effects go through the outbox), so a worker can die anywhere.
 // Same behavior as the n8n edition; the shared suite checks both by their side effects.
 import {
-  FOLLOWUP_DAYS, companyDomain, decideMatch, followupText, identityOf, leadId as leadIdOf, dedupeLockKey, newContactKey, tierOf,
-  type ContactLike, type CrmContactInput, type CrmDealInput, type Identity, type InboundMessage, type LeadExtraction, type SheetRow,
+  FOLLOWUP_DAYS, NO_DRAFTS, checkReading, companyDomain, decideMatch, factsOf, followupText, identityOf, leadId as leadIdOf, dedupeLockKey, newContactKey, tierOf, unreadReading,
+  type ContactLike, type CrmContactInput, type CrmDealInput, type Identity, type InboundMessage, type LeadExtraction, type Review, type SheetRow,
 } from "@lr/core";
 import { Prisma, db } from "@lr/db";
 import { offsetMs } from "./clock";
@@ -18,6 +18,9 @@ import { contextFrom, currentTraceparent, metrics, withSpan } from "./telemetry"
 import { tenantById, type TenantInfo } from "./tenant";
 
 type StepName = "extract" | "dedupe" | "crm" | "notify" | "schedule" | "sheet";
+/** What Lead.extracted holds: the checked reading, and what a person should look at. */
+type Reading = LeadExtraction & { review?: Review[] };
+const notes = (x: Reading) => (x.review ?? []).filter((r) => r.kind !== "released").map((r) => r.note).join(" ");
 type MessageRow = NonNullable<Awaited<ReturnType<typeof loadMessage>>>;
 type LeadRow = Prisma.LeadGetPayload<{ include: { contact: true } }>;
 
@@ -58,15 +61,16 @@ export function toInbound(m: MessageRow): InboundMessage {
   };
 }
 
-export async function runLead(messageId: string): Promise<RunResult> {
+/** `withoutAi`: the AI never answered, on any retry. The lead goes on unread, marked for a person (see jobs.ts). */
+export async function runLead(messageId: string, o: { withoutAi?: boolean } = {}): Promise<RunResult> {
   const msg = await loadMessage(messageId);
   if (!msg) return { messageId, outcome: "missing" };
   if (msg.status === "done") return { messageId, outcome: "already-done" };
   // Continue the trace the webhook started (stored on the row), whichever queue brought the job here.
-  return withSpan("process lead", { "lr.message_id": messageId, "lr.channel": msg.channel }, () => processMessage(msg), { parent: contextFrom(msg.traceparent) });
+  return withSpan("process lead", { "lr.message_id": messageId, "lr.channel": msg.channel }, () => processMessage(msg, !!o.withoutAi), { parent: contextFrom(msg.traceparent) });
 }
 
-async function processMessage(msg: MessageRow): Promise<RunResult> {
+async function processMessage(msg: MessageRow, withoutAi: boolean): Promise<RunResult> {
   const messageId = msg.id;
   const tenant = await tenantById(msg.tenantId);
   if (!tenant) throw new Error(`tenant ${msg.tenantId} not found`);
@@ -76,34 +80,68 @@ async function processMessage(msg: MessageRow): Promise<RunResult> {
   const wire = toInbound(msg);
 
   await step(id, "extract", async () => {
-    const { value, model, liveMs } = await getDeps().llm.extract(wire, await promptRulesFor(tenant, msg.sandboxId));
+    const ai = withoutAi ? null : await getDeps().llm.extract(wire, await promptRulesFor(tenant, msg.sandboxId));
+    const { model, liveMs, usage } = ai ?? { model: "none" };
+    // Nothing acts on the AI's answer as it came: it is checked against the message first (core/safety.ts).
+    const { reading: value, review } = ai ? checkReading(wire, ai.value) : unreadReading(wire);
     const tier = tierOf(value);
-    metrics.llmCalls.inc({ model });
+    if (ai) metrics.llmCalls.inc({ model });
+    for (const r of review) metrics.reviews.inc({ kind: r.kind });
     metrics.llmCost.inc(0); // the free tiers and the mock cost nothing; the counter is here so paid models can add to it
-    await db().lead.update({ where: { id }, data: { extracted: value as object, score: value.score, tier, reason: value.reason, suggestedReply: value.suggestedReply, model } });
+    await db().lead.update({ where: { id }, data: { extracted: { ...value, review } as object, score: value.score, tier, reason: value.reason, suggestedReply: value.suggestedReply ?? null, model } });
     // liveMs: a replayed answer arrives at once, so the board shows how long the model took when it was recorded.
-    return { model, score: value.score, tier, ...(liveMs != null && { liveMs }) };
+    return { model, score: value.score, tier, ...(liveMs != null && { liveMs }), ...(usage?.inputTokens != null && { usage }),
+      ...(review.length && { review: review.map((r) => r.kind), aiSaid: ai && { isSpam: ai.value.isSpam, email: ai.value.email, phone: ai.value.phone, name: ai.value.name, company: ai.value.company } }) };
   });
 
   const loaded = async () => db().lead.findUniqueOrThrow({ where: { id }, include: { contact: true } });
   let l = await loaded();
-  const x = l.extracted as unknown as LeadExtraction;
+  const x = l.extracted as unknown as Reading;
   const who = identityOf(wire, x, tenant.defaultRegion as Parameters<typeof identityOf>[2]);
   const spam = l.tier === "spam";
 
   await step(id, "dedupe", async () => (spam ? "skipped" : dedupe(l, msg, tenant, who)));
   l = await loaded();
   await step(id, "crm", async () => (spam ? "skipped" : crm(l, msg, who, x)));
-  await step(id, "notify", async () => (spam || l.tier !== "hot" ? "skipped" : notify(l, msg, who, x)));
-  await step(id, "schedule", async () => (spam || l.merged ? "skipped" : schedule(l, msg, who, x)));
+  await step(id, "notify", async () => (spam || (l.tier !== "hot" && !notes(x)) ? "skipped" : notify(l, msg, who, x)));
+  await step(id, "schedule", async () => (spam || l.merged ? "skipped" : schedule(l, msg, tenant, who, x)));
   await step(id, "sheet", async () => sheet(l, msg, x));
 
   await db().$transaction([
     db().lead.update({ where: { id }, data: { completedAt: new Date() } }),
     db().inboundMessage.update({ where: { id: messageId }, data: { status: "done" } }),
   ]);
-  metrics.leadE2e.observe({ tier: l.tier ?? "unknown" }, (Date.now() - msg.createdAt.getTime()) / 1000);
+  // A lead a person released waited for that person: its time says nothing about the system.
+  if (!x.review?.some((r) => r.kind === "released")) metrics.leadE2e.observe({ tier: l.tier ?? "unknown" }, (Date.now() - msg.createdAt.getTime()) / 1000);
   return { messageId, outcome: "processed", leadId: id, tier: l.tier ?? undefined };
+}
+
+// ---------- "Not spam": a person overrules the filter ----------
+/**
+ * Puts a filtered message back on the route: the skipped steps run, so the person gets a contact, a HubSpot record
+ * and follow-ups (written now, and held for approval). Only the first of two clicks counts.
+ * The sheet row, already written, keeps its first label. Returns null when there is no such filtered lead here.
+ */
+export async function releaseSpam(sandboxId: string, id: string): Promise<{ messageId: string } | null> {
+  const l = await db().lead.findFirst({ where: { id, sandboxId, tier: "spam", completedAt: { not: null } }, include: { message: true } });
+  if (!l) return null;
+  const { reading, review } = checkReading(toInbound(l.message), { ...(l.extracted as unknown as LeadExtraction), ...NO_DRAFTS, isSpam: false });
+  const released: Review = { kind: "released", note: "Filtered as spam at first; a person marked it as not spam." };
+  const won = await db().$transaction(async (tx) => {
+    const r = await tx.lead.updateMany({
+      where: { id, sandboxId, tier: "spam", completedAt: { not: null } },
+      data: { tier: tierOf(reading), extracted: { ...reading, review: [released, ...review] } as object, completedAt: null },
+    });
+    if (!r.count) return false;
+    await tx.leadStep.updateMany({ where: { leadId: id, state: "skipped" }, data: { state: "pending", attempts: 0, startedAt: null, doneAt: null } });
+    await tx.inboundMessage.update({ where: { id: l.messageId }, data: { status: "queued" } });
+    return true;
+  });
+  if (!won) return null;
+  metrics.reviews.inc({ kind: "released" });
+  // If this enqueue is lost, the sweeper finds the message still "queued" and sends it again.
+  await queue().enqueue("process-lead", { messageId: l.messageId }, { dedupeId: l.messageId, redelivery: true });
+  return { messageId: l.messageId };
 }
 
 // ---------- dedupe: find or create the contact, under the tenant's dedupe lock (see dedupeLockKey) ----------
@@ -168,10 +206,10 @@ export function crmContact(c: NonNullable<LeadRow["contact"]>): CrmContactInput 
     domain: companyDomain(c.emailNorm), lastInboundAt: c.lastInboundAt.toISOString(), repliedAt: c.repliedAt?.toISOString() ?? null,
   };
 }
-export function crmDeal(dealKey: string, isNew: boolean, contactKey: string, who: Identity, x: LeadExtraction, tier: string): CrmDealInput {
+export function crmDeal(dealKey: string, isNew: boolean, contactKey: string, who: Identity, x: Reading, tier: string): CrmDealInput {
   return {
     key: dealKey, isNew, contactKey, name: `${who.displayCompany || who.displayName || contactKey} – ${x.need}`, amount: x.budget?.amount ?? null,
-    currency: x.budget?.currency ?? null, tier, score: x.score, need: x.need,
+    currency: x.budget?.currency ?? null, tier, score: x.score, need: notes(x) ? `${x.need} [Check: ${notes(x)}]` : x.need,
   };
 }
 
@@ -209,22 +247,55 @@ async function crm(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction
   return { mode: "batch", queued: true };
 }
 
-// ---------- notify: hot leads only, once ----------
-async function notify(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction) {
+/** SLACK_SHEET_SYNC=batch: leave it in the outbox for the worker loops (send-loops.ts), like the HubSpot step. */
+async function queueSend(l: LeadRow, kind: "slack" | "sheet", payload: object) {
+  const idempotencyKey = `${kind}:${l.id}`;
+  await db().outbox.upsert({ where: { idempotencyKey }, create: { idempotencyKey, kind, tenantId: l.tenantId, sandboxId: l.sandboxId, payload }, update: {} });
+  return { mode: "batch", queued: true };
+}
+const batched = () => config().SLACK_SHEET_SYNC === "batch" && config().OUTBOUND !== "record";
+
+// ---------- notify: hot leads, and leads a person should check; once ----------
+async function notify(l: LeadRow, msg: MessageRow, who: Identity, x: Reading) {
   const { notifier } = outbound(l);
   const lid = leadIdOf(msg.channel, msg.externalId);
   const alert = {
     leadId: lid, contactKey: l.contact!.key, name: who.displayName, company: who.displayCompany, need: x.need,
     budget: x.budget ? `${x.budget.amount} ${x.budget.currency}` : null, score: x.score, channel: msg.channel,
+    ...(notes(x) && { review: notes(x) }),
   };
+  if (batched()) return queueSend(l, "slack", alert);
   const result = await sendOnce(`slack:${l.id}`, { kind: "slack", tenantId: l.tenantId, sandboxId: l.sandboxId, payload: alert },
     async () => (await notifier.hotLead(alert)).id,
-    notifier.alreadyPosted ? () => notifier.alreadyPosted!(lid) : undefined);
+    notifier.alreadyPosted ? () => notifier.alreadyPosted!(lid, msg.createdAt) : undefined);
   return { result };
 }
 
-// ---------- schedule: day 0, 2, 5 for a new contact ----------
-async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtraction) {
+// ---------- schedule: the AI writes the three replies, then day 0, 2, 5 for a new contact ----------
+/**
+ * The writer's own call, only for a new contact who isn't spam. It gets checked facts, not the message. Saved on the
+ * lead before anything is scheduled, so a retry doesn't write them twice. If no model can write, the lead isn't held
+ * up: null, and the built-in texts are used.
+ */
+async function writeReplies(l: LeadRow, tenant: TenantInfo, who: Identity, x: Reading): Promise<{ messages: string[]; model?: string; liveMs?: number; usage?: object } | null> {
+  if (x.followups?.every((t) => t.trim())) return { messages: x.followups };
+  const { llm } = getDeps();
+  if (!llm.draft || x.review?.some((r) => r.kind === "unread")) return null; // nothing was read: there are no facts to write from
+  try {
+    const r = await llm.draft(factsOf(who.displayName, x), await promptRulesFor(tenant, l.sandboxId));
+    metrics.llmCalls.inc({ model: r.model });
+    await db().lead.update({ where: { id: l.id }, data: { extracted: { ...x, followups: r.messages } as object, suggestedReply: r.messages[0] } });
+    return r;
+  } catch (e) {
+    metrics.draftsFailed.inc();
+    console.warn(JSON.stringify({ msg: "replies not written, using the built-in texts", leadId: l.id, error: String((e as Error).message ?? e).slice(0, 300) }));
+    return null;
+  }
+}
+
+async function schedule(l: LeadRow, msg: MessageRow, tenant: TenantInfo, who: Identity, x: Reading) {
+  const wrote = await writeReplies(l, tenant, who, x);
+  const writer = { writer: wrote ? wrote.model ?? "saved" : "built-in", ...(wrote?.liveMs != null && { liveMs: wrote.liveMs }), ...(wrote?.usage && { usage: wrote.usage }) };
   const c = l.contact!;
   const unitMs = config().FOLLOWUP_UNIT_SECONDS * 1000;
   // Due dates are on the sandbox clock: after "skip ahead 2 days", a new contact's day 2 is two days from the
@@ -233,10 +304,13 @@ async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtra
   const createdAt = c.createdAt.getTime() + off;
   // Reply where they wrote: WhatsApp to their number, otherwise email.
   const whatsapp = msg.channel === "whatsapp" && !!who.phone;
-  const mode = await sendModeFor(l.sandboxId);
+  // A lead with something to check never gets an automatic message: its drafts may rest on the AI's mistake.
+  // The built-in texts are in English: for anyone else, a person looks first.
+  const wrongLanguage = !wrote && !/^en\b/i.test(x.language);
+  const mode = x.review?.length || wrongLanguage ? "approval" : await sendModeFor(l.sandboxId);
   const rows = FOLLOWUP_DAYS.map((d, i) => ({
     tenantId: l.tenantId, sandboxId: l.sandboxId, contactId: c.id, n: i + 1, dueAt: new Date(createdAt + d * unitMs),
-    text: followupText(i + 1, { displayName: who.displayName, need: x.need, suggestedReply: x.suggestedReply, followups: x.followups }),
+    text: followupText(i + 1, { displayName: who.displayName, suggestedReply: x.suggestedReply, followups: wrote?.messages }),
     channel: msg.channel, recipient: whatsapp ? who.phone : who.email,
     // Require approval: each waits for a person; Auto-send: approved as drafted.
     approval: mode === "approval" ? ("pending" as const) : ("approved" as const),
@@ -249,22 +323,23 @@ async function schedule(l: LeadRow, msg: MessageRow, who: Identity, x: LeadExtra
     // The sweeper still catches anything left overdue.
     const now = Date.now() + off;
     for (const f of made) if (f.dueAt.getTime() <= now) await sendFollowup(f.id);
-    return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS, queued: 0 };
+    return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS, queued: 0, ...writer };
   }
   for (const f of made) {
     await queue().enqueue("send-followup", { followupId: f.id }, { dedupeId: `followup-${f.id}`, delayMs: f.dueAt.getTime() - (Date.now() + off) });
   }
-  return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS };
+  return { followups: made.length, unitSeconds: config().FOLLOWUP_UNIT_SECONDS, ...writer };
 }
 
 // ---------- sheet: every lead, spam included, written last ----------
-async function sheet(l: LeadRow, msg: MessageRow, x: LeadExtraction) {
+async function sheet(l: LeadRow, msg: MessageRow, x: Reading) {
   const lid = leadIdOf(msg.channel, msg.externalId);
   const row: SheetRow = {
     leadId: lid, receivedAt: msg.receivedAt.toISOString(), channel: msg.channel, contactKey: l.contact?.key ?? "", merged: l.merged, mergedBy: l.mergedBy ?? "",
     name: x.name ?? "", company: x.company ?? "", need: x.need, budgetAmount: x.budget?.amount ?? null, budgetCurrency: x.budget?.currency ?? null,
-    timeline: x.timeline ?? "", urgency: x.urgency, language: x.language, score: x.score, tier: l.tier!, reason: x.reason,
+    timeline: x.timeline ?? "", urgency: x.urgency, language: x.language, score: x.score, tier: l.tier!, reason: notes(x) ? `${x.reason} [Check: ${notes(x)}]` : x.reason,
   };
+  if (batched()) return queueSend(l, "sheet", row);
   const { sheet: s } = outbound(l);
   const result = await sendOnce(`sheet:${l.id}`, { kind: "sheet", tenantId: l.tenantId, sandboxId: l.sandboxId, payload: row },
     async () => { await s.append(row); return lid; },

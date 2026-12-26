@@ -36,7 +36,7 @@ These follow from the design. Unlike the race, they were not measured as failure
 - **HubSpot's rate limit (100 requests per 10 s) is not shared.** Each execution calls HubSpot on its own, with
   nothing counting requests across executions. A burst of a few hundred inquiries can draw 429s, and those runs fail
   and land in the error workflow. The production edition shares one budget in Redis across every worker and
-  batches the writes: 1,000 inquiries in 10 s stayed under the limit
+  batches the writes: 1,000 inquiries in 10 s on the real HubSpot peaked at 30 of 100, none refused
   ([load/results.md](../load/results.md)).
 - **A failed run stops where it failed.** The error workflow posts to Slack and someone decides what to re-run. The
   production edition retries on its own, skips the steps already done, and sends every side effect through an outbox,

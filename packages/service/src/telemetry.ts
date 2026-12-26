@@ -56,6 +56,7 @@ function zeroKnownSeries() {
   for (const step of ["extract", "dedupe", "crm", "notify", "schedule", "sheet"]) {
     for (const result of ["done", "skipped", "failed", "already-done"]) metrics.steps.inc({ step, result }, 0);
   }
+  for (const kind of ["not-spam", "unread", "contact", "budget", "released"]) metrics.reviews.inc({ kind }, 0);
   for (const queue of ["process-lead", "send-followup"]) for (const result of ["ok", "error"]) metrics.jobs.inc({ queue, result }, 0);
   for (const status of ["200", "207", "429"]) metrics.hubspotRequests.inc({ status }, 0);
   for (const kind of ["resend", "merged-email", "merged-phone", "merged-fuzzy"]) metrics.duplicates.inc({ kind }, 0);
@@ -73,8 +74,10 @@ export const metrics = {
   hubspotRequests: new Counter({ name: "lr_hubspot_requests_total", help: "HubSpot API responses by status code", labelNames: ["status"], registers: r }),
   hubspotWaits: new Counter({ name: "lr_hubspot_limiter_waits_total", help: "Times a HubSpot call waited for the shared rate limit", registers: r }),
   llmCalls: new Counter({ name: "lr_llm_calls_total", help: "Messages read by a model, by model", labelNames: ["model"], registers: r }),
+  reviews: new Counter({ name: "lr_ai_checks_total", help: "Leads marked for a person because the AI's answer failed a check (or a person released one from spam), by kind", labelNames: ["kind"], registers: r }),
   llmCost: new Counter({ name: "lr_llm_cost_usd_total", help: "Model spend in USD (0: the free tiers and the mock)", registers: r }),
   duplicates: new Counter({ name: "lr_duplicates_caught_total", help: "Duplicates stopped: resend (same message id) or merged (same person, by email, phone or fuzzy name)", labelNames: ["kind"], registers: r }),
+  draftsFailed: new Counter({ name: "lr_drafts_failed_total", help: "Leads whose replies no model could write (built-in texts used)", registers: r }),
   followups: new Counter({ name: "lr_followups_total", help: "Follow-up outcomes", labelNames: ["outcome"], registers: r }),
   intake: new Counter({ name: "lr_intake_total", help: "Messages received, by channel and result", labelNames: ["channel", "result"], registers: r }),
 };

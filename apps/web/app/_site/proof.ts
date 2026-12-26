@@ -1,13 +1,22 @@
 // The measured facts the site leads with, in one place so the home page and /scale can't disagree.
 // Sources: load/results.md (one `pnpm load:all` run, 2026-12-20; the worker-kill run repeated after a fix the same day)
 // and n8n/WHEN-TO-MOVE-OFF-N8N.md (race).
-// Measured locally with the model and HubSpot mocked; the live site runs in record mode on QStash.
+// RUNS, BURST and KILL were measured locally with the model and HubSpot mocked; REAL used the real services.
+// The live site runs in record mode on QStash.
 // Token use comes from the live model itself: `pnpm record:ai` stores what the provider reported for each sample read.
 import recordings from "../../../../fixtures/recordings/extract.json" with { type: "json" };
 import timings from "../../../../fixtures/recordings/live-timings.json" with { type: "json" };
 
 export const MEASURED_ON = "20 Dec 2026";
 export const RACE_ON = "20 Dec 2026";
+
+/** The real run: `pnpm load:real --yes-real`, run rmy4htsh3 (load/results.md). Seconds count from the first message stored. */
+export const REAL = {
+  on: "26 Dec 2026", requests: 1000, sentWithinS: 10, workers: 4, atOnce: 100, messages: 939, resends: 61, secondChannel: 92, people: 847,
+  contacts: 822, calledSpam: 25, hot: 434, intakeP50: "3.6 ms", intakeP95: "18.4 ms", aiP50: "2.7 s", aiP95: "10.2 s", leadP50: "17.4 s", leadP95: "36.1 s",
+  aiDoneS: 45.1, sheetDoneS: 45.7, hubspotDoneS: 47.9, slackDoneS: 509.2, aiRetries: 363, aiCost: "$1.04",
+  hubspotRequests: 78, hubspotPeak: 30,
+} as const;
 
 export const RUNS = [
   { run: "Throughput, 1 worker", load: "50/s for 60 s", requests: 3000, intake: "10.5 ms", p50: "65.2 s", p95: "123.8 s", done: "190.3 s", hubspot: 540, peak: 30 },
@@ -31,9 +40,9 @@ export const KILL = { killAtS: 5, inFlight: 10 /* jobs a worker holds at once (W
 /** The race: one new person on WhatsApp and the form at the same moment, 10 trials per edition. */
 export const RACE = { trials: 10, n8nDoubled: 10, prodOne: 10 } as const;
 
-/** AI tokens per lead read: the average over the demo's recorded sample reads, as the provider reported them. */
+/** AI tokens per lead, both calls together: the average over the demo's recorded sample leads, as the provider reported them. */
 const t = recordings.tokens;
-const recordedOn = Object.values(recordings.entries as Record<string, { recordedAt: string }>).map((e) => e.recordedAt).sort().at(-1)!;
+const recordedOn = Object.values({ ...recordings.entries, ...recordings.drafts } as Record<string, { recordedAt: string }>).map((e) => e.recordedAt).sort().at(-1)!;
 export const TOKENS = {
   input: t.avgInput, output: t.avgOutput, total: t.avgInput + t.avgOutput, reads: t.counted,
   model: t.models.map((m) => m.split(":")[1]).join(", "),
@@ -52,7 +61,7 @@ export const PER_100 = (100 * (TOKENS.input * PRICE.input + TOKENS.output * PRIC
 export const PROOF = [
   { big: "You approve every follow-up", small: "the AI drafts day 0, 2 and 5; on Require approval nothing goes out until you say so", href: "#demo" },
   { big: "Your rules, your scores", small: "edit the list the AI scores leads by, in plain words", href: "#demo" },
-  { big: "No lead lost in a rush", small: `in a load test, ${fmt(BURST.requests)} inquiries arrived within 10 s and all landed properly: no duplicates, none missing`, href: "/scale#results" },
+  { big: "No lead lost in a rush", small: `${fmt(REAL.requests)} inquiries in ${REAL.sentWithinS} s through the real Gemini, HubSpot, Slack and Google Sheets: every one read and logged, nothing sent twice`, href: "/scale" },
   { big: "Same person, one contact", small: "WhatsApp, form and email matched by phone, email or name", href: "#faq-twice" },
   { big: `≈${(roundTo(TOKENS.total, 100) / 1000).toFixed(1)}K tokens a lead`, small: `about $${PER_100.toFixed(2)} per 100 leads at paid rates`, href: "#faq-cost" },
 ] as const;

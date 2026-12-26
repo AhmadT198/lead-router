@@ -45,10 +45,10 @@ let last = "";
 for (;;) {
   const [pending, unsent, day0] = await Promise.all([
     db().inboundMessage.count({ where: { ...where, status: { in: ["queued", "processing"] } } }),
-    db().outbox.count({ where: { ...where, kind: "crm", state: { in: ["queued", "sending"] } } }),
+    db().outbox.count({ where: { ...where, kind: { in: ["crm", "slack", "sheet"] }, state: { in: ["queued", "sending"] } } }),
     db().followup.count({ where: { ...where, n: 1, state: "scheduled" } }),
   ]);
-  const now = `waiting: ${pending} message(s) in flight, ${unsent} HubSpot row(s) unsent, ${day0} first follow-up(s) unsent`;
+  const now = `waiting: ${pending} message(s) in flight, ${unsent} HubSpot, Slack or Sheet row(s) unsent, ${day0} first follow-up(s) unsent`;
   if (now !== last) { console.log(now); last = now; }
   if (pending === 0 && unsent === 0 && day0 === 0) break;
   if (Date.now() - t0 > Number(a.timeout) * 1000) { console.log("timed out waiting; checking what there is"); break; }
@@ -70,7 +70,9 @@ const leads = await db().lead.count({ where });
 const finished = await db().lead.count({ where: { ...where, completedAt: { not: null } } });
 const contacts = await db().contact.count({ where });
 const synced = await db().contact.count({ where: { ...where, crmId: { not: null } } });
-const hot = await db().lead.count({ where: { ...where, tier: "hot" } });
+// Alerts go out for hot leads, and for leads a person should check (the AI's answer failed its check: core/safety.ts).
+const hot = (await db().lead.findMany({ where, select: { tier: true, extracted: true } }))
+  .filter((l) => l.tier === "hot" || ((l.extracted as { review?: unknown[] } | null)?.review ?? []).length > 0).length;
 const first = await db().inboundMessage.findFirst({ where, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
 const dead = first ? await db().deadLetter.count({ where: { failedAt: { gte: first.createdAt } } }) : 0;
 const perRecipient = Math.max(0, ...Object.values(st.followups.byRecipient)); // the mocks are reset at the start of each run
@@ -92,7 +94,7 @@ const checks: [string, boolean, string][] = [
     `${st.hubspot.duplicateCreates.contacts.length} contact, ${st.hubspot.duplicateCreates.deals.length} deal duplicates`],
   ["HubSpot: never more than 100 requests in 10 s", st.hubspot.maxPer10s <= 100, `peak ${st.hubspot.maxPer10s}`],
   ["Slack: at most one alert per lead", new Set(slackIds).size === slackIds.length, `${slackIds.length} alerts, ${new Set(slackIds).size} leads`],
-  ["Slack: every hot lead alerted", new Set(slackIds).size === hot, `${new Set(slackIds).size} / ${hot}`],
+  ["Slack: every hot lead, and every lead to check, alerted", new Set(slackIds).size === hot, `${new Set(slackIds).size} / ${hot}`],
   ["Sheets: one row per lead", sheetIds.length === leads && new Set(sheetIds).size === leads, `${sheetIds.length} rows / ${leads}`],
   ["no dead letters", dead === 0, `${dead}`],
   ["follow-up #1: one per contact, nobody twice", st.followups.sent === contacts && perRecipient <= 1, `${st.followups.sent} sent / ${contacts} contacts, most to one person ${perRecipient}`],

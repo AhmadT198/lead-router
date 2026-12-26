@@ -4,7 +4,11 @@ import { config } from "./config";
 
 export const ADMIN_COOKIE = "lr_admin";
 export const proof = (token: string) => createHmac("sha256", token).update("lead-router admin v1").digest("hex");
-export const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** Compares secrets in constant time. By bytes, not characters: timingSafeEqual throws when "é" makes the byte lengths differ. */
+export function same(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 function cookie(req: Request, name: string): string {
   for (const part of (req.headers.get("cookie") ?? "").split(";")) {

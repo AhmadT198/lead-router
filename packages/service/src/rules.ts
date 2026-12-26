@@ -3,7 +3,7 @@
 // the default writing rules and FOLLOWUP_SEND_MODE apply.
 import { z } from "zod";
 import {
-  DEFAULT_SCORING_RULE_LIST, DEFAULT_WRITING_RULES, RULE_MAX_CHARS, RULES_MAX, rulesText, sameRules, type PromptRules,
+  businessLine, DEFAULT_SCORING_RULE_LIST, DEFAULT_SCORING_RULES, DEFAULT_WRITING_RULES, RULE_MAX_CHARS, RULES_MAX, rulesText, sameRules, type PromptRules,
 } from "@lr/core";
 import { db } from "@lr/db";
 import { config } from "./config";
@@ -33,11 +33,12 @@ export async function boardRules(sandboxId: string): Promise<BoardRules> {
   };
 }
 
-/** The rules one model call runs under. `custom` stops recorded answers (made under the defaults) from replaying. */
+/** The rules a lead's two calls run under. `custom` and `customWriting` stop recorded answers (made under the defaults) from replaying. */
 export async function promptRulesFor(tenant: { scoringRules: string }, sandboxId: string): Promise<PromptRules> {
   if (!sandboxId) return { scoring: tenant.scoringRules, writing: rulesText(DEFAULT_WRITING_RULES) };
   const r = await boardRules(sandboxId);
-  return { scoring: rulesText(r.scoring), writing: rulesText(r.writing), custom: !(r.scoringDefault && r.writingDefault) };
+  return { scoring: rulesText(r.scoring), writing: rulesText(r.writing), custom: !r.scoringDefault,
+    customWriting: !r.writingDefault || businessLine(rulesText(r.scoring)) !== businessLine(DEFAULT_SCORING_RULES) };
 }
 
 export async function sendModeFor(sandboxId: string): Promise<SendMode> {

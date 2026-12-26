@@ -124,9 +124,16 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const onRevealed = useCallback((id: string, n: number) => setRouteAt({ id, n }), []);
   const shownOf = (m: Message) => Math.min(shown[m.id] ?? 0, routeAt?.id === m.id ? routeAt.n : Infinity);
 
+  const [follow, setFollow] = useState<string | null>(null);
+  const notSpam = (m: Message) => act(
+    () => post<object>("/api/demo/not-spam", { leadId: m.lead!.id }),
+    () => { setFollow(m.id); return `${m.fromName ?? "The sender"} is a lead again: the steps it skipped are running now. Its sheet row keeps the first label.`; },
+  );
+
   async function onSend(b: SendBody): Promise<SendOutcome> {
     const r = await post<{ ok: boolean; result?: { status: "queued" | "duplicate" }; error?: string; field?: string }>("/api/demo/send", b);
     soon();
+    if (r.ok) setFollow(null);
     if (r.ok) setNotice(""); // an old notice ("Board cleared…") no longer describes the board
     void refresh();
     // On a phone the route is below the composer: bring it into view so the stations can be seen lighting up.
@@ -203,7 +210,9 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const days = s ? Math.round(s.offsetMs / 86_400_000 / (s.unitSeconds / 86_400)) : 0;
   // The route follows the latest inquiry, wherever it sits now (in flight, on a contact, or filtered as spam).
   const everything = s ? [...s.pending, ...s.contacts.flatMap((c) => c.messages), ...s.filtered] : [];
-  const latest = everything.reduce<Message | null>((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null);
+  // After "Not spam" it follows that message again, until the next one is sent.
+  const newest = everything.reduce<Message | null>((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null);
+  const latest = everything.find((m) => m.id === follow) ?? newest;
   const latestContact = latest && s ? s.contacts.find((c) => c.messages.some((x) => x.id === latest.id)) ?? null : null;
   // Step 3 replies as the latest contact who hasn't replied yet (else the latest one).
   const byRecent = s ? [...s.contacts].sort((a, b) => b.lastInboundAt.localeCompare(a.lastInboundAt)) : [];
@@ -314,7 +323,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
               said so. Until then the message shows as being processed. */}
           {[...(s?.pending ?? []), ...waiting.flatMap((c) => c.messages), ...early].map((m) => <PendingCard key={m.id} m={m} shown={shownOf(m)} />)}
           {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} onDecide={decide} busy={busy} recordOnly={s.recordOnly} sendMode={s.rules.sendMode} />)}
-          {s && <Filtered list={s.filtered.filter((m) => shownOf(m) >= 1)} />}
+          {s && <Filtered list={s.filtered.filter((m) => shownOf(m) >= 1)} onNotSpam={notSpam} busy={busy} />}
         </div>
       </section>
     </>

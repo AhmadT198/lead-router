@@ -3,13 +3,13 @@
   "n8nVersion": "2.16.1",
   "fixture": "F01",
   "message": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-  "startedAt": "2026-12-20T14:17:52.722Z",
-  "finishedAt": "2026-12-20T14:20:23.843Z",
+  "startedAt": "2026-12-26T22:39:57.668Z",
+  "finishedAt": "2026-12-26T22:42:27.882Z",
   "nodes": [
     {
       "node": "WhatsApp webhook",
-      "startMs": 26,
-      "tookMs": 1,
+      "startMs": 9,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "body": {
@@ -20,76 +20,76 @@
     },
     {
       "node": "Verify + normalize WhatsApp",
-      "startMs": 28,
-      "tookMs": 65,
+      "startMs": 9,
+      "tookMs": 11,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         }
       }
     },
     {
       "node": "Answer the webhook",
-      "startMs": 93,
-      "tookMs": 12,
+      "startMs": 20,
+      "tookMs": 1,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         }
       }
     },
     {
       "node": "Real messages only",
-      "startMs": 106,
-      "tookMs": 8,
+      "startMs": 21,
+      "tookMs": 7,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         }
       }
     },
     {
       "node": "Drop repeats",
-      "startMs": 114,
-      "tookMs": 14,
+      "startMs": 28,
+      "tookMs": 6,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         }
       }
     },
     {
       "node": "Read the lead (LLM)",
-      "startMs": 128,
-      "tookMs": 645,
+      "startMs": 34,
+      "tookMs": 31,
       "items": 1,
       "output": {
         "output": {
@@ -108,32 +108,32 @@
     },
     {
       "node": "Model",
-      "startMs": 742,
-      "tookMs": 26,
+      "startMs": 48,
+      "tookMs": 16,
       "items": 0,
       "output": null
     },
     {
       "node": "Lead schema",
-      "startMs": 771,
-      "tookMs": 1,
+      "startMs": 65,
+      "tookMs": 0,
       "items": 0,
       "output": null
     },
     {
       "node": "Tier + identity",
-      "startMs": 773,
-      "tookMs": 15,
+      "startMs": 65,
+      "tookMs": 11,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         },
         "x": {
           "name": "Sara Khan",
@@ -148,6 +148,7 @@
           "score": 86
         },
         "tier": "hot",
+        "check": "",
         "who": {
           "email": null,
           "phone": "+15550100101",
@@ -165,18 +166,18 @@
     },
     {
       "node": "Spam?",
-      "startMs": 788,
-      "tookMs": 3,
+      "startMs": 76,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         },
         "x": {
           "name": "Sara Khan",
@@ -191,6 +192,7 @@
           "score": 86
         },
         "tier": "hot",
+        "check": "",
         "who": {
           "email": null,
           "phone": "+15550100101",
@@ -208,8 +210,8 @@
     },
     {
       "node": "Find candidates in HubSpot",
-      "startMs": 792,
-      "tookMs": 29,
+      "startMs": 76,
+      "tookMs": 7,
       "items": 1,
       "output": {
         "total": 0,
@@ -218,18 +220,18 @@
     },
     {
       "node": "Match or new contact",
-      "startMs": 821,
-      "tookMs": 11,
+      "startMs": 83,
+      "tookMs": 9,
       "items": 1,
       "output": {
         "ok": true,
-        "leadId": "whatsapp:wamid.record-mxvxkpv5",
+        "leadId": "whatsapp:wamid.record-my505ih0",
         "msg": {
           "channel": "whatsapp",
-          "externalId": "wamid.record-mxvxkpv5",
+          "externalId": "wamid.record-my505ih0",
           "from": "{…}",
           "body": "Hi, we need a website chatbot for our dental clinic, budget around $2k, ASAP.",
-          "receivedAt": "2026-12-20T14:17:52.000Z"
+          "receivedAt": "2026-12-26T22:39:57.000Z"
         },
         "x": {
           "name": "Sara Khan",
@@ -244,6 +246,7 @@
           "score": 86
         },
         "tier": "hot",
+        "check": "",
         "who": {
           "email": null,
           "phone": "+15550100101",
@@ -258,42 +261,41 @@
           "limit": 100
         },
         "key": "+15550100101",
-        "isNew": true,
-        "merged": false
+        "isNew": true
       }
     },
     {
       "node": "Upsert contact",
-      "startMs": 832,
-      "tookMs": 24,
+      "startMs": 92,
+      "tookMs": 4,
       "items": 1,
       "output": {
         "status": "COMPLETE",
         "results": [
           "{…}"
         ],
-        "startedAt": "2026-12-20T14:17:53.575Z",
-        "completedAt": "2026-12-20T14:17:53.575Z"
+        "startedAt": "2026-12-26T22:39:57.763Z",
+        "completedAt": "2026-12-26T22:39:57.763Z"
       }
     },
     {
       "node": "Upsert deal",
-      "startMs": 856,
-      "tookMs": 13,
+      "startMs": 96,
+      "tookMs": 3,
       "items": 1,
       "output": {
         "status": "COMPLETE",
         "results": [
           "{…}"
         ],
-        "startedAt": "2026-12-20T14:17:53.589Z",
-        "completedAt": "2026-12-20T14:17:53.589Z"
+        "startedAt": "2026-12-26T22:39:57.766Z",
+        "completedAt": "2026-12-26T22:39:57.766Z"
       }
     },
     {
       "node": "Link deal to contact",
-      "startMs": 870,
-      "tookMs": 14,
+      "startMs": 100,
+      "tookMs": 2,
       "items": 1,
       "output": {
         "status": "COMPLETE"
@@ -301,8 +303,8 @@
     },
     {
       "node": "Hot?",
-      "startMs": 884,
-      "tookMs": 4,
+      "startMs": 102,
+      "tookMs": 1,
       "items": 1,
       "output": {
         "status": "COMPLETE"
@@ -310,23 +312,23 @@
     },
     {
       "node": "Slack alert",
-      "startMs": 888,
-      "tookMs": 18,
+      "startMs": 103,
+      "tookMs": 3,
       "items": 1,
       "output": {
         "ok": true,
         "channel": "C0MOCKDEMO",
-        "ts": "1797776273.000001",
+        "ts": "1798324797.000001",
         "message": {
           "text": "Hot lead · 86: Sara Khan – A website chatbot for a dental clinic. Budget 2000 USD.",
-          "ts": "1797776273.000001"
+          "ts": "1798324797.000001"
         }
       }
     },
     {
       "node": "Sheet row",
-      "startMs": 906,
-      "tookMs": 7,
+      "startMs": 106,
+      "tookMs": 6,
       "items": 1,
       "output": {
         "values": [
@@ -335,22 +337,22 @@
         "isNew": true,
         "m": {
           "ok": true,
-          "leadId": "whatsapp:wamid.record-mxvxkpv5",
+          "leadId": "whatsapp:wamid.record-my505ih0",
           "msg": "{…}",
           "x": "{…}",
           "tier": "hot",
+          "check": "",
           "who": "{…}",
           "search": "{…}",
           "key": "+15550100101",
-          "isNew": true,
-          "merged": false
+          "isNew": true
         }
       }
     },
     {
       "node": "Append to sheet",
-      "startMs": 913,
-      "tookMs": 9,
+      "startMs": 112,
+      "tookMs": 3,
       "items": 1,
       "output": {
         "spreadsheetId": "lead-router-mock",
@@ -361,8 +363,8 @@
     },
     {
       "node": "New contact?",
-      "startMs": 922,
-      "tookMs": 4,
+      "startMs": 115,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "spreadsheetId": "lead-router-mock",
@@ -372,8 +374,42 @@
       }
     },
     {
+      "node": "Facts for the replies",
+      "startMs": 115,
+      "tookMs": 8,
+      "items": 1,
+      "output": {
+        "facts": "{\n \"firstName\": \"Sara\",\n \"need\": \"A website chatbot for a dental clinic.\",\n \"timeline\": \"ASAP\",\n \"language\": \"en\"\n}"
+      }
+    },
+    {
+      "node": "Write the replies (LLM)",
+      "startMs": 123,
+      "tookMs": 7,
+      "items": 1,
+      "output": {
+        "output": {
+          "messages": "[3 items]"
+        }
+      }
+    },
+    {
+      "node": "Reply model",
+      "startMs": 128,
+      "tookMs": 2,
+      "items": 0,
+      "output": null
+    },
+    {
+      "node": "Replies schema",
+      "startMs": 130,
+      "tookMs": 0,
+      "items": 0,
+      "output": null
+    },
+    {
       "node": "Follow-up 1",
-      "startMs": 926,
+      "startMs": 130,
       "tookMs": 8,
       "items": 1,
       "output": {
@@ -387,8 +423,8 @@
     },
     {
       "node": "Send follow-up 1",
-      "startMs": 934,
-      "tookMs": 7,
+      "startMs": 138,
+      "tookMs": 3,
       "items": 1,
       "output": {
         "messaging_product": "whatsapp",
@@ -402,8 +438,8 @@
     },
     {
       "node": "Wait (day 2)",
-      "startMs": 61001,
-      "tookMs": 1,
+      "startMs": 60166,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "messaging_product": "whatsapp",
@@ -417,48 +453,48 @@
     },
     {
       "node": "Replied? (2)",
-      "startMs": 61002,
-      "tookMs": 19,
+      "startMs": 60166,
+      "tookMs": 5,
       "items": 1,
       "output": {
         "id": "1001",
         "properties": {
-          "lr_last_inbound_at": "2026-12-20T14:17:53.553Z",
+          "lr_last_inbound_at": "2026-12-26T22:39:57.759Z",
           "lr_phone_e164": "+15550100101",
           "phone": "+15550100101",
           "lr_name_norm": "sara khan",
           "firstname": "Sara Khan",
           "lr_key": "+15550100101"
         },
-        "createdAt": "2026-12-20T14:17:53.575Z",
-        "updatedAt": "2026-12-20T14:17:53.575Z",
+        "createdAt": "2026-12-26T22:39:57.763Z",
+        "updatedAt": "2026-12-26T22:39:57.763Z",
         "archived": false
       }
     },
     {
       "node": "Still waiting? (2)",
-      "startMs": 61021,
-      "tookMs": 3,
+      "startMs": 60171,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "id": "1001",
         "properties": {
-          "lr_last_inbound_at": "2026-12-20T14:17:53.553Z",
+          "lr_last_inbound_at": "2026-12-26T22:39:57.759Z",
           "lr_phone_e164": "+15550100101",
           "phone": "+15550100101",
           "lr_name_norm": "sara khan",
           "firstname": "Sara Khan",
           "lr_key": "+15550100101"
         },
-        "createdAt": "2026-12-20T14:17:53.575Z",
-        "updatedAt": "2026-12-20T14:17:53.575Z",
+        "createdAt": "2026-12-26T22:39:57.763Z",
+        "updatedAt": "2026-12-26T22:39:57.763Z",
         "archived": false
       }
     },
     {
       "node": "Follow-up 2",
-      "startMs": 61024,
-      "tookMs": 15,
+      "startMs": 60171,
+      "tookMs": 9,
       "items": 1,
       "output": {
         "body": {
@@ -471,8 +507,8 @@
     },
     {
       "node": "Send follow-up 2",
-      "startMs": 61039,
-      "tookMs": 3,
+      "startMs": 60180,
+      "tookMs": 2,
       "items": 1,
       "output": {
         "messaging_product": "whatsapp",
@@ -486,7 +522,7 @@
     },
     {
       "node": "Wait (day 5)",
-      "startMs": 151098,
+      "startMs": 150197,
       "tookMs": 0,
       "items": 1,
       "output": {
@@ -501,48 +537,48 @@
     },
     {
       "node": "Replied? (3)",
-      "startMs": 151098,
-      "tookMs": 5,
+      "startMs": 150197,
+      "tookMs": 4,
       "items": 1,
       "output": {
         "id": "1001",
         "properties": {
-          "lr_last_inbound_at": "2026-12-20T14:17:53.553Z",
+          "lr_last_inbound_at": "2026-12-26T22:39:57.759Z",
           "lr_phone_e164": "+15550100101",
           "phone": "+15550100101",
           "lr_name_norm": "sara khan",
           "firstname": "Sara Khan",
           "lr_key": "+15550100101"
         },
-        "createdAt": "2026-12-20T14:17:53.575Z",
-        "updatedAt": "2026-12-20T14:17:53.575Z",
+        "createdAt": "2026-12-26T22:39:57.763Z",
+        "updatedAt": "2026-12-26T22:39:57.763Z",
         "archived": false
       }
     },
     {
       "node": "Still waiting? (3)",
-      "startMs": 151103,
-      "tookMs": 1,
+      "startMs": 150201,
+      "tookMs": 0,
       "items": 1,
       "output": {
         "id": "1001",
         "properties": {
-          "lr_last_inbound_at": "2026-12-20T14:17:53.553Z",
+          "lr_last_inbound_at": "2026-12-26T22:39:57.759Z",
           "lr_phone_e164": "+15550100101",
           "phone": "+15550100101",
           "lr_name_norm": "sara khan",
           "firstname": "Sara Khan",
           "lr_key": "+15550100101"
         },
-        "createdAt": "2026-12-20T14:17:53.575Z",
-        "updatedAt": "2026-12-20T14:17:53.575Z",
+        "createdAt": "2026-12-26T22:39:57.763Z",
+        "updatedAt": "2026-12-26T22:39:57.763Z",
         "archived": false
       }
     },
     {
       "node": "Follow-up 3",
-      "startMs": 151104,
-      "tookMs": 12,
+      "startMs": 150201,
+      "tookMs": 10,
       "items": 1,
       "output": {
         "body": {
@@ -555,8 +591,8 @@
     },
     {
       "node": "Send follow-up 3",
-      "startMs": 151117,
-      "tookMs": 4,
+      "startMs": 150211,
+      "tookMs": 2,
       "items": 1,
       "output": {
         "messaging_product": "whatsapp",

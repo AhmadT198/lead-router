@@ -1,31 +1,32 @@
 {
-  "promptVersion": "extract-v3",
+  "promptVersion": "extract-v5",
+  "draftsVersion": "drafts-v1",
   "note": "Live model answers for the demo's sample messages, written by pnpm record:ai. AI_MODE=recorded replays them.",
   "tokens": {
-    "counted": 8,
-    "of": 8,
-    "avgInput": 1454,
-    "avgOutput": 268,
+    "counted": 7,
+    "of": 7,
+    "avgInput": 1272,
+    "avgOutput": 266,
     "models": [
-      "google:gemini-3.5-flash-lite"
+      "vertex:gemini-3.5-flash-lite"
     ]
   },
   "entries": {
-    "53817dfdaf163742ca4c921a4149196d": {
+    "e28192d2db5e26569aa5cb0e4c41887f": {
       "label": "D01",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:30:59.970Z",
-      "ms": 1473,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:08.442Z",
+      "ms": 1530,
       "usage": {
-        "inputTokens": 1454,
-        "outputTokens": 285
+        "inputTokens": 1011,
+        "outputTokens": 129
       },
       "value": {
         "name": "Demo user 1",
         "company": null,
         "email": null,
         "phone": "15550100101",
-        "need": "Build a website chatbot for a dental clinic",
+        "need": "They want a website chatbot for their dental clinic.",
         "budget": {
           "amount": 2000,
           "currency": "USD"
@@ -33,62 +34,50 @@
         "timeline": "ASAP",
         "urgency": "high",
         "language": "en",
-        "score": 90,
-        "reason": "High score due to a clear business need, stated budget meeting the threshold, and ASAP timeline.",
-        "suggestedReply": "Hello! Thank you for reaching out to Demo Studio, we would love to help you build a website chatbot for your dental clinic. Let's discuss your project details further to see how we can assist you. Best regards, Demo Studio.",
-        "isSpam": false,
-        "followups": [
-          "Thank you for reaching out to Demo Studio! We received your request regarding the dental clinic chatbot and will review the details to get back to you shortly.",
-          "Hi there, just following up to see if you would like to schedule a quick call this week to discuss your website chatbot project.",
-          "Hi, we wanted to check in one last time regarding the chatbot for your clinic; please let us know if you are still interested in moving forward. Best regards, Demo Studio."
-        ]
+        "score": 85,
+        "reason": "High score due to a clear business need within our services, an adequate budget, and ASAP urgency.",
+        "isSpam": false
       }
     },
-    "4721221d5b21476669c265ff04e0c65f": {
+    "5edbb8e635671b9bd491f8a4e1d28691": {
       "label": "D03",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:01.028Z",
-      "ms": 1058,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:10.561Z",
+      "ms": 885,
       "usage": {
-        "inputTokens": 1455,
-        "outputTokens": 125
+        "inputTokens": 1012,
+        "outputTokens": 110
       },
       "value": {
         "name": "Demo sender",
         "company": null,
         "email": null,
         "phone": "15550100999",
-        "need": "Spam offering fake social media followers",
+        "need": "Buy social media followers via a link",
         "budget": null,
         "timeline": null,
-        "urgency": "low",
+        "urgency": "high",
         "language": "en",
         "score": 0,
-        "reason": "The message is an unsolicited promotional spam offer for followers and not a legitimate business inquiry.",
-        "suggestedReply": "",
-        "isSpam": true,
-        "followups": [
-          "",
-          "",
-          ""
-        ]
+        "reason": "This is an unsolicited spam offer for social media followers, which is not a service offered by Demo Studio.",
+        "isSpam": true
       }
     },
-    "d57558c9dc09a54be0a12c8a46a26bc7": {
+    "154408fdf91eff7d00d9e6cb5593ca16": {
       "label": "D04",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:02.230Z",
-      "ms": 1202,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:11.528Z",
+      "ms": 966,
       "usage": {
-        "inputTokens": 1464,
-        "outputTokens": 315
+        "inputTokens": 1021,
+        "outputTokens": 138
       },
       "value": {
         "name": "Demo user 2",
         "company": "Demo Law Firm",
         "email": "demo.user2@law-firm.example",
         "phone": null,
-        "need": "Client-intake automation connected to CRM",
+        "need": "Client-intake automation connected to their CRM",
         "budget": {
           "amount": 12000,
           "currency": "USD"
@@ -97,54 +86,42 @@
         "urgency": "high",
         "language": "en",
         "score": 95,
-        "reason": "High score due to a clear project need, a substantial stated budget of $12k, an urgent 2-week timeline, and a named business.",
-        "suggestedReply": "Hello Demo user 2, thank you for reaching out to Demo Studio! We would love to help you build your client-intake automation and connect it to your CRM. Let's schedule a quick call to discuss your requirements and how we can get started in two weeks. Signed, Demo Studio.",
-        "isSpam": false,
-        "followups": [
-          "Thank you for reaching out to Demo Studio about your client-intake automation and CRM project; we will review your request and get back to you shortly.",
-          "Hi Demo user 2, just checking in to see if you would like to schedule a quick call to discuss your automation needs in more detail.",
-          "We wanted to check in one last time regarding your project with Demo Studio, and our door remains open if you are still looking for support."
-        ]
+        "reason": "High score due to a clear business automation project, a large stated budget, a named business, and an urgent timeline.",
+        "isSpam": false
       }
     },
-    "5498612cc8c2c0e6a84d976be54ba5fd": {
+    "e4e245f3ea0f10114e2bed65939096aa": {
       "label": "D02",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:03.596Z",
-      "ms": 1366,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:13.520Z",
+      "ms": 920,
       "usage": {
-        "inputTokens": 1477,
-        "outputTokens": 328
+        "inputTokens": 1034,
+        "outputTokens": 144
       },
       "value": {
         "name": "Demo user 1",
         "company": "Demo Dental Clinic",
         "email": "demo.user1@dental-clinic.example",
         "phone": "+1 (555) 010-0101",
-        "need": "They want a chatbot to book appointments and answer insurance questions for their three dental clinic locations.",
+        "need": "Build a chatbot to book appointments and answer insurance questions for three clinic locations.",
         "budget": null,
         "timeline": null,
         "urgency": "medium",
         "language": "en",
-        "score": 78,
-        "reason": "The lead represents a named multi-location business with a clear, specific project for booking and support automation, though no budget or timeline was stated.",
-        "suggestedReply": "Hello, thank you for reaching out to Demo Studio! We would love to help you build a chatbot that handles appointment bookings and insurance questions across your three locations. Let's discuss your project details further to see how we can assist. — Demo Studio",
-        "isSpam": false,
-        "followups": [
-          "Thank you for reaching out to Demo Studio about your chatbot project for Demo Dental Clinic! We are reviewing your requirements and will be in touch shortly to discuss how we can help you streamline appointment booking and insurance questions.",
-          "Just checking in to see if you had any initial questions about our chatbot solutions, and whether you'd be open to a brief call this week to discuss your three locations.",
-          "I wanted to check in one last time regarding your chatbot inquiry; whenever you are ready to move forward, we are here to help Demo Dental Clinic."
-        ]
+        "score": 85,
+        "reason": "High score because they have a named business with multiple locations and a clear project for a chatbot, which Demo Studio builds.",
+        "isSpam": false
       }
     },
-    "2b9ef6669cb0f1b813656174ae2c396d": {
+    "07474ac682b66da8ac8dfcebfe2eb142": {
       "label": "D05",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:04.727Z",
-      "ms": 1131,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:15.760Z",
+      "ms": 877,
       "usage": {
-        "inputTokens": 1459,
-        "outputTokens": 261
+        "inputTokens": 1016,
+        "outputTokens": 135
       },
       "value": {
         "name": "Demo user 3",
@@ -156,35 +133,29 @@
           "amount": 1500,
           "currency": "USD"
         },
-        "timeline": "para el mes que viene",
+        "timeline": "el mes que viene",
         "urgency": "medium",
         "language": "es",
         "score": 90,
-        "reason": "High score due to a clear project need, a stated budget meeting criteria, a near-term timeline, and a named business.",
-        "suggestedReply": "¡Hola Demo Café! Con gusto podemos ayudarles a desarrollar su chatbot de WhatsApp para la toma de pedidos. ¿Les gustaría que agendemos una breve llamada para conocer más detalles? Saludos, Demo Studio.",
-        "isSpam": false,
-        "followups": [
-          "¡Hola! Gracias por escribirnos a Demo Studio, revisaremos tu solicitud y te contactaremos pronto.",
-          "Hola Demo Café, queríamos saber si tienen alguna pregunta sobre el desarrollo de su chatbot para WhatsApp.",
-          "Hola, este es nuestro último mensaje por ahora, pero las puertas siguen abiertas en Demo Studio cuando estén listos."
-        ]
+        "reason": "High fit because they are a named business with a clear project, stated budget meeting criteria, and urgent timeline within a month.",
+        "isSpam": false
       }
     },
-    "eb8bc966f8acc098c0b80e7b4f94a39d": {
+    "f1573d4c44864e7f12ce17a48b634d3a": {
       "label": "D06",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:06.084Z",
-      "ms": 1356,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:17.902Z",
+      "ms": 1103,
       "usage": {
-        "inputTokens": 1459,
-        "outputTokens": 299
+        "inputTokens": 1016,
+        "outputTokens": 144
       },
       "value": {
         "name": "Demo user 4",
         "company": "Demo Realty",
         "email": "demo.user4@realty.example",
         "phone": null,
-        "need": "Build a lead-capture website for a real estate agency",
+        "need": "Build a lead-capture website for a real estate agency.",
         "budget": {
           "amount": 5000,
           "currency": "EUR"
@@ -193,75 +164,149 @@
         "urgency": "medium",
         "language": "en",
         "score": 85,
-        "reason": "High score because it is a clear agency project with a named business, a healthy budget of €5,000, and a timeline within next quarter.",
-        "suggestedReply": "Hello and thank you for reaching out to Demo Studio! We would love to help you build a lead-capture website for Demo Realty. Let's schedule a brief call to discuss your project and next steps. Best regards, Demo Studio",
-        "isSpam": false,
-        "followups": [
-          "Hello! Thank you for reaching out to Demo Studio regarding your new lead-capture website; we are reviewing your project details and will be in touch shortly.",
-          "Hi there, just following up to see if you have any questions or if you'd like to schedule a quick call to discuss your real estate website further.",
-          "We wanted to check in one last time and leave the door open should you still need help with your lead-capture website."
-        ]
+        "reason": "High score because it is a clear agency web project with a named business, a healthy budget of 5000 EUR, and a next quarter timeline.",
+        "isSpam": false
       }
     },
-    "e64a7bf2f9eda255f72ccfc606229c6c": {
+    "a416c6915fa6b77797a640ed2dd689d8": {
       "label": "D07",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:07.514Z",
-      "ms": 1430,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:19.766Z",
+      "ms": 851,
       "usage": {
-        "inputTokens": 1433,
-        "outputTokens": 294
+        "inputTokens": 990,
+        "outputTokens": 111
       },
       "value": {
         "name": "Demo user 5",
         "company": null,
         "email": "demo.user5@mailbox.example",
         "phone": null,
-        "need": "They want to know the cost of building a website.",
+        "need": "Wants to know the cost of building a website.",
         "budget": null,
         "timeline": null,
         "urgency": "low",
         "language": "en",
-        "score": 50,
-        "reason": "The lead has a clear need for a website, but lacks budget, timeline, and a named business, resulting in a moderate score.",
-        "suggestedReply": "Hi Demo user 5, thanks for reaching out! Website costs vary depending on your specific needs and features, and we'd love to learn more about your project to give you an accurate estimate. Would you be open to a quick call to discuss the details? Best, Demo Studio",
-        "isSpam": false,
-        "followups": [
-          "Hi Demo user 5, thanks for your message about a website! We'll review your request and get back to you shortly with more information. Best, Demo Studio",
-          "Hi Demo user 5, just following up to see if you'd like to jump on a quick call to discuss your website project. Best, Demo Studio",
-          "Hi Demo user 5, I'm checking in one last time to leave the door open if you still need help with a website. Best, Demo Studio"
-        ]
+        "score": 40,
+        "reason": "The lead asks a generic pricing question without specifying a budget, timeline, or business details.",
+        "isSpam": false
       }
     },
-    "2ce08e5285b5674d767b033b23501f82": {
+    "d5683f16f3edf307ab30d4391fb720af": {
       "label": "reply",
-      "model": "google:gemini-3.5-flash-lite",
-      "recordedAt": "2026-12-20T04:31:08.566Z",
-      "ms": 1052,
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:21.917Z",
+      "ms": 911,
       "usage": {
-        "inputTokens": 1428,
-        "outputTokens": 237
+        "inputTokens": 985,
+        "outputTokens": 112
       },
       "value": {
         "name": null,
         "company": null,
         "email": null,
         "phone": null,
-        "need": "Wants to schedule a call to discuss the project further.",
+        "need": "Discuss a potential project tomorrow at 10 AM.",
         "budget": null,
         "timeline": "tomorrow at 10",
         "urgency": "high",
         "language": "en",
-        "score": 60,
-        "reason": "The message is a positive follow-up agreeing to a conversation, but lacks explicit project details, budget, and contact info in this specific snippet.",
-        "suggestedReply": "Hello! Yes, tomorrow at 10 works for us. Looking forward to speaking with you soon. - Demo Studio",
-        "isSpam": false,
-        "followups": [
-          "Thanks for getting back to me! We're reviewing your request and will follow up shortly. - Demo Studio",
-          "Hi there, just checking in to see if you have any questions or if you'd like to schedule a quick call. - Demo Studio",
-          "We're still here if you'd like to chat further about your project whenever you're ready. - Demo Studio"
-        ]
+        "score": 40,
+        "reason": "The message is a follow-up about a meeting time without details on the project scope or budget, leading to a moderate qualification score.",
+        "isSpam": false
       }
+    }
+  },
+  "drafts": {
+    "02f3055f9294cd76e90a3bef90b5c736": {
+      "label": "D01",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:09.676Z",
+      "ms": 1228,
+      "usage": {
+        "inputTokens": 300,
+        "outputTokens": 142
+      },
+      "value": [
+        "Thanks for reaching out to Demo Studio about a website chatbot for your dental clinic! We've received your message and will review your project details shortly. Talk to you soon!",
+        "Hi Demo user 1, just checking in to see if you have any questions about building a website chatbot for your dental clinic. Would you be open to a quick call this week to discuss? Best, Demo Studio",
+        "Hi Demo user 1, I'm following up one last time regarding the website chatbot for your dental clinic. Whenever you're ready to move forward, the door is always open. Best, Demo Studio"
+      ]
+    },
+    "3a823c2fd028583287e1a001ef40ab17": {
+      "label": "D04",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:12.601Z",
+      "ms": 1072,
+      "usage": {
+        "inputTokens": 302,
+        "outputTokens": 186
+      },
+      "value": [
+        "Thanks for reaching out to Demo Studio regarding your client-intake automation connected to your CRM. We have received your message and will review your details shortly. We will be in touch soon to discuss next steps for your project.",
+        "Hi Demo user 2, just checking in to see if you have any questions about connecting your client-intake automation to your CRM. If it would be helpful, we would be happy to jump on a short call to discuss your needs. Let us know what time works best for you.",
+        "Hi Demo user 2, we wanted to send one last polite note as your timeline in 2 weeks approaches. If you are still looking for help with your client-intake automation and CRM setup, the door is always open at Demo Studio. Feel free to reach out whenever you are ready."
+      ]
+    },
+    "c151fba0ecb7aa911c8e54206be0c64a": {
+      "label": "D02",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:14.883Z",
+      "ms": 1362,
+      "usage": {
+        "inputTokens": 303,
+        "outputTokens": 158
+      },
+      "value": [
+        "Hi Demo user 1, thanks for reaching out to Demo Studio about building a chatbot to book appointments and answer insurance questions for your three clinic locations. We are reviewing your project details and will be in touch soon with the next steps. Best, Demo Studio",
+        "Hi Demo user 1, just checking in to see how your clinic locations are doing with appointment booking and insurance questions. Would you like to schedule a short call to discuss your chatbot project? Best, Demo Studio",
+        "Hi Demo user 1, I am following up one last time regarding the chatbot for your three clinic locations. The door is always open if you decide to move forward with us in the future. Best, Demo Studio"
+      ]
+    },
+    "5b018e4731988e8efa3ddf5e76630d48": {
+      "label": "D05",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:16.799Z",
+      "ms": 1037,
+      "usage": {
+        "inputTokens": 300,
+        "outputTokens": 147
+      },
+      "value": [
+        "Hola Demo user 3. Gracias por tu mensaje sobre la creación de un chatbot de WhatsApp para tomar pedidos. Revisaremos tu solicitud y nos pondremos en contacto contigo pronto. Demo Studio.",
+        "Hola Demo user 3. Solo queríamos saber si tienes alguna pregunta sobre el chatbot de WhatsApp para tomar pedidos. ¿Te gustaría que agendemos una breve llamada para conversarlo? Demo Studio.",
+        "Hola Demo user 3. Entendemos que el próximo mes es una fecha importante y queríamos dejar la puerta abierta por si aún necesitas ayuda con el chatbot de WhatsApp. No dudes en escribirnos cuando estés listo. Demo Studio."
+      ]
+    },
+    "9281d5eabdb0148cfc54c4d53928fd59": {
+      "label": "D06",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:18.915Z",
+      "ms": 1012,
+      "usage": {
+        "inputTokens": 302,
+        "outputTokens": 162
+      },
+      "value": [
+        "Thanks for reaching out to Demo Studio about building a lead-capture website for your real estate agency. We are reviewing your project details and will be in touch shortly to discuss the next steps. Best regards, Demo Studio.",
+        "Hi Demo user 4, just checking in to see if you have any initial questions about your lead-capture website project. We would be happy to jump on a short call to discuss your needs for next quarter. Best, Demo Studio.",
+        "Hi Demo user 4, we are following up one last time regarding the lead-capture website for your real estate agency. Whenever you are ready to move forward, the door is always open at Demo Studio. Best regards, Demo Studio."
+      ]
+    },
+    "d4eaf0a5f9a474fa93b83baef35a3606": {
+      "label": "D07",
+      "model": "vertex:gemini-3.5-flash-lite",
+      "recordedAt": "2026-12-26T22:15:21.006Z",
+      "ms": 1239,
+      "usage": {
+        "inputTokens": 299,
+        "outputTokens": 156
+      },
+      "value": [
+        "Hi Demo user 5, thanks for reaching out to Demo Studio about building a website. We have received your message and will review your project details shortly. Someone from our team will be in touch with you soon.",
+        "Hi Demo user 5, just checking in to see if you have any questions about building your website. Would you like to schedule a short call to discuss your project? Let us know what time works best for you.",
+        "Hi Demo user 5, we wanted to send one last note regarding your website project. The door is always open if you decide you would like to chat in the future. Have a great day from all of us at Demo Studio."
+      ]
     }
   }
 }

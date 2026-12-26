@@ -89,7 +89,7 @@
     {
       "id": "scale",
       "chapter": "Under load",
-      "say": "Then we load-tested it. A thousand inquiries arrived within ten seconds, and every one landed exactly once, without going over HubSpot's limit. We also tested a crash on purpose: we shut down one worker halfway through a burst, and the others finished its work, with nothing lost and nothing sent twice."
+      "say": "Then we ran a real load test. A thousand made-up inquiries in ten seconds, through the real Gemini, HubSpot, Slack and Google Sheets. Every message was read and logged once, and nothing was sent twice. The AI did call twenty-five real requests spam, so the code now checks its answer. In a separate crash test, on stand-in services, we shut down one worker, and the others finished its work."
     },
     {
       "id": "n8n",

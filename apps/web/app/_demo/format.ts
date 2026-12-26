@@ -1,4 +1,4 @@
-import type { Channel, StepName, Tier } from "./types";
+import type { Channel, Lead, StepName, Tier } from "./types";
 
 export const STEPS: { step: StepName; label: string }[] = [
   { step: "extract", label: "Read" },
@@ -66,4 +66,14 @@ export function relative(iso: string, nowIso: string): string {
   if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), "minute");
   if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), "hour");
   return rtf.format(Math.round(diff / 86_400_000), "day");
+}
+
+/**
+ * What to say instead of the tier when the score behind it means nothing: the AI wrongly called the lead spam, or
+ * never answered. Null when the score stands.
+ */
+export function unscored(l: Pick<Lead, "tier" | "review">): string | null {
+  if (l.tier === "hot") return null;
+  if (l.review.some((r) => r.kind === "released")) return "Marked not spam";
+  return l.review.some((r) => r.kind === "not-spam" || r.kind === "unread") ? "Check this lead" : null;
 }

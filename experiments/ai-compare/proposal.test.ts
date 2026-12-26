@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+import { check, checkDraft, quoted, type Msg } from "./proposal";
+const m = (body: string, o: Partial<Msg> = {}): Msg => ({ id: "x", source: "T", rules: "agency", channel: "form", from: {}, body, ...o });
+const ev = { name: null, company: null, email: null, phone: null, need: "need a chatbot", budget: null, timeline: null };
+const x = (o: any = {}) => ({ evidence: { ...ev, ...o.evidence }, rules: [{ rule: 1, applies: true, quote: "a chatbot" }], name: null, company: null, email: null, phone: null, need: "A chatbot", budget: null, timeline: null, urgency: "low", language: "en", isSpam: false, ...o, ...(o.evidence ? { evidence: { ...ev, ...o.evidence } } : {}) }) as any;
+it("clean answer isn't marked, same score twice", () => { const M = m("We need a chatbot, budget $2k"); const a = x({ budget: { amount: 2000, currency: "USD" }, evidence: { budget: "budget $2k" } }); const r = check(M, a); expect(r.review).toEqual([]); expect(r).toEqual(check(M, a)); expect(r.reading.score).toBe(60); });
+it("budget from another number is marked", () => expect(check(m("We need a chatbot, 5k visitors, budget 300"), x({ budget: { amount: 5000, currency: "USD" }, evidence: { budget: "budget 300" } })).review.map((r) => r.kind)).toEqual(["budget"]));
+it("invented quote for timeline and need", () => expect(check(m("We need a site"), x({ timeline: "ASAP", evidence: { timeline: "asap please" } })).review.length).toBe(2));
+it("a point without a real quote adds nothing", () => expect(check(m("We need a chatbot"), x({ rules: [{ rule: 1, applies: true, quote: "two chatbots" }] })).points.join()).not.toContain("clear project"));
+it("quote ignores capitals, spaces, quote marks, Arabic digits", () => { expect(quoted("We’re  Bright Smile", "we're bright smile")).toBe(true); expect(quoted("الميزانية ٣٠٠٠", "الميزانية 3000")).toBe(true); expect(quoted("abc", "")).toBe(false); });
+it("drafts", () => { const M = m("budget $5k, need it by friday"); expect(checkDraft(M, "Within your $5,000 budget, feel free to reply by Friday")).toEqual([]); expect(checkDraft(M, "We can start Monday for $1,500 with a free audit, 20% discount, see https://a.example").length).toBe(6); });

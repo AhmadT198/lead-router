@@ -266,9 +266,10 @@ async function main() {
     await go(`${BASE}/scale`);
     await page.getByRole("heading", { level: 1 }).waitFor();
     await sleep(1300);
-    await smoothScroll(page.locator("#hubspot"), 1200, 40);
+    await punch(page.locator("#real").locator("xpath=following::ol[1]"), { scale: 1.3, hold: 6500 }); // the real run's counts
+    await smoothScroll(page.locator("#times"), 1200, 40);
     await sleep(500);
-    await punch(page.locator("#hubspot").locator("xpath=following::figure[1]"), { scale: 1.3, hold: 2000 });
+    await punch(page.locator("#times").locator("xpath=following::figure[1]"), { scale: 1.3, hold: 4500 });
     await smoothScroll(page.locator("#kill"), 1300, 40);
     await sleep(900);
     await punch(page.locator("#kill").locator("xpath=following::figure[1]"), { scale: 1.3, hold: 3200 });

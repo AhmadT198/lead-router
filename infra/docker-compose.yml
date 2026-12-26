@@ -93,6 +93,7 @@ services:
       # Load runs read thousands of generated leads: always the mock model, whatever .env says (recorded or live would
       # send each one to the real provider).
       AI_MODE: mock
+      SLACK_SHEET_SYNC: ${SLACK_SHEET_SYNC:-inline}
     extra_hosts: ["host.docker.internal:host-gateway"]
     stop_grace_period: 20s
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
