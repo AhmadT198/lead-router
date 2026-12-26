@@ -38,6 +38,10 @@ const Env = z.object({
   MOCK_BASE_URL: z.string().default("http://localhost:4010"),
   LLM_CHAIN: z.string().default("google:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"),
   GOOGLE_API_KEY: z.string().default(""),
+  // vertex:<model> in LLM_CHAIN: Gemini through Google Cloud, billed after use. Signs in with the service-account file
+  // named by GOOGLE_APPLICATION_CREDENTIALS (read by Google's library itself).
+  GOOGLE_VERTEX_PROJECT: z.string().default(""),
+  GOOGLE_VERTEX_LOCATION: z.string().default("global"),
   NVIDIA_API_KEY: z.string().default(""),
   OPENROUTER_API_KEY: z.string().default(""),
   /** Model calls per UTC day for the whole app (live and recorded modes; the mock costs nothing). */
@@ -75,6 +79,16 @@ const Env = z.object({
   CRM_SYNC: z.enum(["batch", "inline"]).default("batch"),
 
   // ---- Slack, Sheets, follow-ups ----
+  /**
+   * inline: each lead's own job posts its alert and its sheet row. batch: the job only queues them and worker loops
+   * send them at the pace Slack (about one post a second per channel) and Google (60 writes a minute) accept, so a
+   * burst of leads isn't held up by either. Needs a worker.
+   */
+  SLACK_SHEET_SYNC: z.enum(["inline", "batch"]).default("inline"),
+  SLACK_MS_PER_ALERT: z.coerce.number().int().min(0).default(1100),
+  SHEET_MS_PER_APPEND: z.coerce.number().int().min(0).default(1500),
+  /** Load tests: keep each HubSpot answer's time and status in Redis, so a run can report its real peak and 429s. */
+  HUBSPOT_CALL_LOG: z.enum(["0", "1"]).default("0"),
   SLACK_MODE: z.enum(["mock", "real"]).default("mock"),
   SLACK_BASE_URL: z.string().default("http://localhost:4010/slack/api"),
   SLACK_BOT_TOKEN: z.string().default(""),
@@ -121,6 +135,7 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
   if (!r.success) throw new Error("Bad configuration: " + r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; "));
   const c = r.data;
   if (c.QUEUE_BACKEND === "qstash" && c.CRM_SYNC === "batch") throw new Error("Bad configuration: CRM_SYNC=batch needs a worker; with QUEUE_BACKEND=qstash use inline");
+  if (c.QUEUE_BACKEND === "qstash" && c.SLACK_SHEET_SYNC === "batch") throw new Error("Bad configuration: SLACK_SHEET_SYNC=batch needs a worker; with QUEUE_BACKEND=qstash use inline");
   // Strict checks for anything reachable by the public. NODE_ENV=production alone isn't that: local Docker and kind
   // runs are production builds too, and the load tests need the sandbox header there.
   if (isPublicDeploy(env)) {

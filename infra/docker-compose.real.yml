@@ -1,0 +1,30 @@
+# On top of docker-compose.yml for `pnpm load:real` (load/real.ts sets every LOAD_* value): the same worker image, with
+# the real AI, HubSpot, Slack and Google Sheet, and a database and queue of its own. Follow-ups are drafted and wait for
+# approval; the generated people don't exist, so nothing is ever sent to them.
+services:
+  worker:
+    user: "${LOAD_UID:?run it through pnpm load:real}" # may read the key file, which only you can
+    environment:
+      DATABASE_URL: ${LOAD_WORKER_DATABASE_URL:?}
+      REDIS_PREFIX: ${LOAD_REDIS_PREFIX:?}
+      AI_MODE: ${LOAD_AI_MODE:?}
+      LLM_CHAIN: ${LOAD_LLM_CHAIN:?}
+      DAILY_LLM_CALLS: ${LOAD_LLM_CALLS:?}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/vertex.json
+      OUTBOUND: services
+      CRM_SYNC: batch
+      CRM_MODE: ${LOAD_CRM_MODE:?}
+      HUBSPOT_CALL_LOG: "1"
+      SLACK_SHEET_SYNC: batch
+      SLACK_MODE: ${LOAD_SLACK_MODE:?}
+      SLACK_CHANNEL: ${LOAD_SLACK_CHANNEL_ID:?}
+      SLACK_CHANNEL_ID: ${LOAD_SLACK_CHANNEL_ID:?}
+      SLACK_MS_PER_ALERT: ${LOAD_SLACK_MS:?}
+      SHEETS_MODE: ${LOAD_SHEETS_MODE:?}
+      SHEET_ID: ${LOAD_SHEET_ID:?}
+      FOLLOWUP_MODE: mock
+      FOLLOWUP_SEND_MODE: approval
+      FOLLOWUP_BASE_URL: http://127.0.0.1:9
+      JOB_ATTEMPTS: ${LOAD_JOB_ATTEMPTS:?}
+      WORKER_CONCURRENCY: ${LOAD_CONCURRENCY:?}
+    volumes: ["${GOOGLE_APPLICATION_CREDENTIALS:?}:/run/vertex.json:ro"]

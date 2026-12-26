@@ -1,6 +1,7 @@
 // The edges of the system. The pipeline only talks to these; adapters (BullMQ or QStash, HubSpot or a mirror,
 // real Slack or the mock) are picked by configuration. Ports and adapters, so the demo and the scaled
 // deployment run the same pipeline code.
+import type { DraftFacts } from "./followup";
 import type { PromptRules } from "./prompt";
 import type { InboundMessage, LeadExtraction } from "./schema";
 
@@ -27,6 +28,8 @@ export interface Llm {
   /** `liveMs` is set only on a replayed recording: how long the live model took when the answer was recorded. */
   /** `rules`: the scoring and follow-up writing rules for this call (the tenant's, or a demo board's own). */
   extract(msg: InboundMessage, rules: PromptRules): Promise<{ value: LeadExtraction; model: string; usage?: TokenUsage; liveMs?: number }>;
+  /** The three replies (day 0, 2, 5), written from the checked facts only. Any failure means the built-in texts are used. */
+  draft?(facts: DraftFacts, rules: PromptRules): Promise<{ messages: string[]; model: string; usage?: TokenUsage; liveMs?: number }>;
 }
 
 export interface Lock {
@@ -96,9 +99,14 @@ export interface SheetMirror {
   append(row: SheetRow): Promise<void>;
   /** For reconciling an append whose outcome is unknown. */
   has(leadId: string): Promise<boolean>;
+  /** Several rows in one request, and the ids already there: what the batched sheet loop uses. */
+  appendMany?(rows: SheetRow[]): Promise<void>;
+  leadIds?(): Promise<Set<string>>;
 }
 
-export type HotLeadAlert = { leadId: string; contactKey: string; name: string | null; company: string | null; need: string; budget: string | null; score: number; channel: string };
+export type HotLeadAlert = { leadId: string; contactKey: string; name: string | null; company: string | null; need: string; budget: string | null; score: number; channel: string;
+  /** What a person should check first (see safety.ts). Set on a lead that is not hot too: then it alerts only for this. */
+  review?: string };
 export interface Notifier {
   hotLead(alert: HotLeadAlert): Promise<{ id: string }>;
 }

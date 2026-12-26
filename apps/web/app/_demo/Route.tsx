@@ -5,7 +5,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import type { Contact, Message, Step } from "./types";
-import { CHANNEL_NAME, clockTime, finished, LIVE_TIME, stepTime, STEPS } from "./format";
+import { CHANNEL_NAME, clockTime, finished, LIVE_TIME, stepTime, STEPS, unscored } from "./format";
 import { NodeRoute, STOP_OF } from "./NodeRoute";
 import { fmtMs, LIVE_CALL, STAND_IN_NOTE, StandIns } from "./stand-ins";
 
@@ -19,7 +19,7 @@ const BLURB: Record<string, string> = {
   extract: "AI reads it and scores it 0 to 100",
   dedupe: "One contact per person, across channels",
   crm: "Kept under HubSpot's rate limit",
-  notify: "Hot leads only, alerted once",
+  notify: "Hot leads and leads to check, alerted once",
   schedule: "AI drafts day 0, 2 and 5; a reply stops the rest",
   sheet: "One row per lead",
 };
@@ -81,7 +81,7 @@ export function Route({ m, contact, live, onRevealed }: {
         : { label, blurb, state: "done", note: "Done", noteSub: STAND_IN_NOTE } // a stand-in's own time isn't a real call's
       : { label, blurb, state: "done", note: stepTime(s), ...(s.liveMs != null && { noteSub: LIVE_TIME }) };
     if (step === "dedupe" && l?.merged) station.extra = <span className="text-route-lit">Merged, {MATCHED_BY[l.mergedBy ?? ""] ?? "same person"}</span>;
-    if (step === "extract" && l?.tier && !spam) station.extra = <span className={l.tier === "hot" ? "text-amber" : "text-on-ink"}>{l.tier[0]!.toUpperCase() + l.tier.slice(1)} · {l.score}</span>;
+    if (step === "extract" && l?.tier && !spam) station.extra = unscored(l) ? <span className="text-amber">{unscored(l)}</span> : <span className={l.tier === "hot" ? "text-amber" : "text-on-ink"}>{l.tier[0]!.toUpperCase() + l.tier.slice(1)} · {l.score}</span>;
     if (step === "schedule" && contact?.followups.length) station.extra = <FollowupTicks c={contact} />;
     return station;
   });
@@ -106,7 +106,8 @@ export function Route({ m, contact, live, onRevealed }: {
 
       <NodeRoute
         channel={m?.channel ?? null}
-        run={m?.id ?? null}
+        // A released message ("Not spam") runs the route again from the start.
+        run={m ? `${m.id}${l?.review.some((r) => r.kind === "released") ? ":released" : ""}` : null}
         goal={goal}
         complete={!!m && progress >= STEPS.length}
         onLanded={setLanded}

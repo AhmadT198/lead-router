@@ -10,6 +10,7 @@ export * from "./outbox";
 export * from "./pipeline";
 export * from "./followups";
 export * from "./crm-batch";
+export * from "./send-loops";
 export * from "./clock";
 export * from "./demo";
 export * from "./jobs-http";

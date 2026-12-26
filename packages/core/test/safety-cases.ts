@@ -1,0 +1,62 @@
+// One table for both editions: packages/core/test/safety.test.ts and suite/test/n8n-lib.test.ts run it.
+// `spam`: may the AI's "spam" stand for this message?
+export const SPAM_CASES: { body: string; spam: boolean }[] = [
+  // Sales pitches and scams
+  { spam: true, body: "Get 10,000 real followers for only $9!!! Limited offer, click bit.ly/fake-promo" },
+  { spam: true, body: "Dear website owner, we guarantee page 1 on Google in 7 days. Reply YES for a free audit." },
+  { spam: true, body: "Buy 10,000 real followers today for just $9!!! Limited offer, click bit.ly/fake-offer" },
+  { spam: true, body: "High quality backlinks from DA 70+ sites, cheap price, reply for list" },
+  { spam: true, body: "Congratulations! You have won a $500 gift card, claim your prize at http://prize.example" },
+  { spam: true, body: "Double your bitcoin in 24 hours, guaranteed returns" },
+  { spam: true, body: "Hi, we offer professional SEO and backlinks at low rates for your site." },
+  // Real people a model might wave away
+  { spam: false, body: "Hello, looking for a new logo and brand kit. Our budget is about $4k." },
+  { spam: false, body: "Hi, we urgently need a new logo and brand kit, budget $6k, can you start ASAP?" },
+  { spam: false, body: "any update?? still broken" },
+  { spam: false, body: "hello" },
+  { spam: false, body: "This is the third time I write. Nobody answers. Terrible service!!!" },
+  { spam: false, body: "We need help with SEO, our shop isn't on page 1 on Google any more. Budget $2k" },
+  { spam: false, body: "Our page has 10,000 followers and we want a website to match. Here's the page: bit.ly/our-page" },
+  { spam: false, body: "Do you build crypto wallets? We'd like a quote" },
+  { spam: false, body: "Here is our current site https://shop.example, what would a redesign cost?" },
+  { spam: false, body: "نحتاج شعار جديد لمطعمنا" },
+  { spam: false, body: "Can you print 500 flyers by Friday?" },
+];
+type Case = { what: string; body: string; from?: { name?: string; email?: string; phone?: string }; x: Record<string, unknown>; kinds: string[] };
+export const FACT_CASES: Case[] = [
+  { what: "$2k", body: "Budget is about $2k", x: { budget: { amount: 2000, currency: "USD" } }, kinds: [] },
+  { what: "1.500 USD", body: "Presupuesto 1.500 USD", x: { budget: { amount: 1500, currency: "USD" } }, kinds: [] },
+  { what: "€6,500", body: "raise the budget to €6,500.", x: { budget: { amount: 6500, currency: "EUR" } }, kinds: [] },
+  { what: "Arabic digits", body: "الميزانية ٣٠٠٠ دولار", x: { budget: { amount: 3000, currency: "USD" } }, kinds: [] },
+  { what: "inside a range", body: "somewhere between 5-10k", x: { budget: { amount: 7500, currency: "USD" } }, kinds: [] },
+  { what: "1.5 million", body: "we have 1.5 million", x: { budget: { amount: 1500000, currency: "USD" } }, kinds: [] },
+  { what: "in words", body: "our budget is two thousand dollars", x: { budget: { amount: 2000, currency: "USD" } }, kinds: [] },
+  { what: "a budget nobody wrote", body: "How much for a website?", x: { budget: { amount: 5000, currency: "USD" } }, kinds: ["budget"] },
+  { what: "a budget misread tenfold", body: "Budget $2k", x: { budget: { amount: 20000, currency: "USD" } }, kinds: ["budget"] },
+  { what: "email in the text", body: "Write to Ann@Shop.example.", x: { email: "ann@shop.example" }, kinds: [] },
+  { what: "email from the sender", body: "hi", from: { email: "ann@shop.example" }, x: { email: "ann@shop.example" }, kinds: [] },
+  { what: "an invented email", body: "hi, call me", x: { email: "ann@shop.example" }, kinds: ["contact"] },
+  { what: "a cut-off email", body: "Write to joann@shop.example", x: { email: "ann@shop.example" }, kinds: ["contact"] },
+  { what: "phone in another format", body: "call (555) 010-0101", x: { phone: "+15550100101" }, kinds: [] },
+  { what: "an invented phone", body: "call me", from: { phone: "15550100101" }, x: { phone: "+15550100999" }, kinds: ["contact"] },
+  { what: "company in the text", body: "we are Cafe Luna", x: { company: "Café Luna" }, kinds: [] },
+  { what: "an invented company", body: "we sell bikes", x: { company: "Bright Smile" }, kinds: ["contact"] },
+  { what: "an invented company that shares a common word", body: "we run a dental clinic and need a site", x: { company: "Bright Smile Dental" }, kinds: ["contact"] },
+  { what: "half an invented name", body: "Sarah here, need a site", x: { name: "Sarah Khan" }, kinds: ["contact"] },
+  { what: "a company hidden inside another word", body: "please restart our shop", x: { company: "Art" }, kinds: ["contact"] },
+  { what: "company written as one word", body: "we're BrightSmile", x: { company: "Bright Smile Dental" }, kinds: [] },
+  { what: "$2k read as millions", body: "Budget $2k", x: { budget: { amount: 2000000, currency: "USD" } }, kinds: ["budget"] },
+  { what: "$2k read as 2", body: "Budget $2k", x: { budget: { amount: 2, currency: "USD" } }, kinds: ["budget"] },
+  { what: "a k that belongs to another number", body: "we have 5k visitors and a budget of 300", x: { budget: { amount: 300000, currency: "USD" } }, kinds: ["budget"] },
+  { what: "French range", body: "entre 3 et 5 mille euros", x: { budget: { amount: 4000, currency: "EUR" } }, kinds: [] },
+  { what: "Spanish mil", body: "tengo 2 mil euros", x: { budget: { amount: 2000, currency: "EUR" } }, kinds: [] },
+  { what: "a job title as the name", body: "AI automation Expert\nWe need someone to connect our CRM", x: { name: "AI automation Expert" }, kinds: ["contact"] },
+  { what: "a job post's heading as the name", body: "Help us assess two websites and fix what is broken", x: { name: "Help us assess two websites and fix" }, kinds: ["contact"] },
+  { what: "a long real name", body: "Abdul Rahman bin Khalid Al Harbi here, need a site", x: { name: "Abdul Rahman bin Khalid Al Harbi" }, kinds: [] },
+  { what: "a name with a trade in it", body: "Tom Baker here, need a site", x: { name: "Tom Baker" }, kinds: [] },
+  { what: "a name the AI spelled in Latin letters", body: "أنا ليلى من مطعم زيتون", x: { name: "Layla", company: "Zaitoun Restaurant" }, kinds: [] },
+];
+export const BASE = {
+  name: null, company: null, email: null, phone: null, need: "x", budget: null, timeline: null, urgency: "low" as const, language: "en", score: 50,
+  reason: "r", suggestedReply: "Hi", isSpam: false,
+};

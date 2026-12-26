@@ -48,7 +48,7 @@ describe("skip ahead", () => {
   it("sends day 0, then day 2 after a skip; a reply stops day 5", async () => {
     const [s] = sandboxes as [string];
     const phone = `+1555017${digits}`;
-    await say(s, phone, "Hi! We'd love an online shop for our pottery, about $2.5k.");
+    await say(s, phone, "Hi, Holm Ceramics here! We'd love an online shop for our pottery, about $2.5k.");
     expect(outcomes((await skipAhead(s, 0)).followups)).toEqual(["sent"]); // day 0 is due at once
     expect(outcomes((await skipAhead(s, DAY)).followups)).toEqual([]); // day 1: nothing
     expect(outcomes((await skipAhead(s, DAY)).followups)).toEqual(["sent"]); // day 2
@@ -61,7 +61,7 @@ describe("skip ahead", () => {
     const [, s] = sandboxes as [string, string];
     await skipAhead(s, 2 * DAY);
     const phone = `+1555016${digits}`;
-    await say(s, phone, "Hello, interested in an online shop.");
+    await say(s, phone, "Hello from Holm Ceramics, interested in an online shop, about $2.5k.");
     const r = await skipAhead(s, 0);
     expect(outcomes(r.followups)).toEqual(["sent"]); // day 0 only, not day 2
     const fus = await db().followup.findMany({ where: { sandboxId: s }, orderBy: { n: "asc" } });

@@ -3,7 +3,7 @@
 // simple rule-based reading. Both editions call it (the AI SDK's openai-compatible provider, n8n's OpenAI node),
 // so "same input, same output" is something the suite can check.
 import type { FastifyInstance } from "fastify";
-import { bodyKey, followupText, LeadExtraction, type LeadReply } from "@lr/core";
+import { bodyKey, followupText, LeadExtraction, LeadReply } from "@lr/core";
 import fixtures from "../../fixtures/leads.json" with { type: "json" };
 import samples from "../../fixtures/demo-samples.json" with { type: "json" };
 
@@ -39,22 +39,23 @@ export function ruleBased(user: string): LeadExtraction {
   return {
     name: meta(user, "sender name"), company: null, email: meta(user, "sender email"), phone: meta(user, "sender phone"),
     need: body.slice(0, 120), budget, timeline: urgent ? "ASAP" : null, urgency: urgent ? "high" : budget ? "medium" : "low",
-    language: /[؀-ۿ]/.test(body) ? "ar" : "en", score, reason: "Rule-based mock reading.",
-    suggestedReply: spam ? "" : "Thanks for reaching out! We'll get back to you shortly. – Demo Studio", isSpam: spam,
+    language: /[؀-ۿ]/.test(body) ? "ar" : "en", score, reason: "Rule-based mock reading.", isSpam: spam,
   };
 }
 
-/** The model is asked for three follow-up drafts too; a fixture without them gets the built-in texts (none for spam). */
-export function withDrafts(x: LeadExtraction): LeadReply {
-  if (x.followups?.length === 3) return x as LeadReply;
-  const p = { displayName: x.name, need: x.need, suggestedReply: x.suggestedReply };
-  return { ...x, followups: x.isSpam ? ["", "", ""] : [1, 2, 3].map((n) => followupText(n, p)) };
+/** The second call: three replies from the facts it was given (JSON, no message). Named after the mock, so a test can
+ *  tell them from the built-in texts. Null when this isn't that call. */
+export function repliesFor(user: string): { messages: string[] } | null {
+  const json = user.match(/\{\s*"firstName"[\s\S]*?\n\}/)?.[0];
+  if (!json || user.includes("<<<")) return null;
+  const f = JSON.parse(json) as { firstName: string | null };
+  return { messages: [1, 2, 3].map((n) => followupText(n, { displayName: f.firstName }).replace("– Demo Studio", "– Demo Studio (mock AI)")) };
 }
 
-export type LlmState = { calls: number; fixtureHits: number; latency: [number, number]; failNext: number; lastRequest?: unknown };
+export type LlmState = { calls: number; replyCalls: number; fixtureHits: number; latency: [number, number]; failNext: number; lastRequest?: unknown };
 export const llmState = (): LlmState => {
   const [a = "0", b = a] = (process.env.MOCK_LLM_LATENCY_MS ?? "0").split("-");
-  return { calls: 0, fixtureHits: 0, latency: [Number(a), Number(b)], failNext: 0 };
+  return { calls: 0, replyCalls: 0, fixtureHits: 0, latency: [Number(a), Number(b)], failNext: 0 };
 };
 
 type ChatBody = {
@@ -76,9 +77,11 @@ export function registerLlm(app: FastifyInstance, s: () => LlmState) {
     st.lastRequest = b; // for debugging a client's request shape (GET /_llm/last)
     const text = (c: ChatBody["messages"][number]["content"]) => (typeof c === "string" ? c : c.map((p) => p.text ?? "").join(""));
     const user = text([...b.messages].reverse().find((m) => m.role === "user")?.content ?? "");
-    const hit = byKey.get(bodyKey(messageBody(user)));
+    const replies = repliesFor(user);
+    const hit = replies ? undefined : byKey.get(bodyKey(messageBody(user)));
     if (hit) st.fixtureHits++;
-    const record = withDrafts(hit ?? ruleBased(user));
+    if (replies) st.replyCalls++;
+    const record = replies ?? LeadReply.parse(hit ?? ruleBased(user));
     // LangChain's structured output parser (n8n) asks for {"output": {...}} in format instructions it appends to the
     // user turn; a real model follows them, so the mock does too.
     const wantsWrapper = /"required":\s*\["output"\]/.test(user);

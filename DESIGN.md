@@ -14,8 +14,8 @@ Read this before changing the UI.
   the order `runLead` runs them (`packages/service/src/pipeline.ts`): Read, Match, HubSpot, Slack, Follow-ups, Sheet.
   - **Drawn in sequence, never in parallel:** the steps run one after another and their times add up.
   - **Real divergences only:**
-    - spam stops after Read;
-    - Slack is skipped unless the lead is hot;
+    - spam stops after Read ("Not spam" runs the route again from the start, on the full path);
+    - Slack is skipped unless the lead is hot, or marked to check;
     - a merged lead skips Follow-ups ("Same person: no new follow-ups"); its card says the message joined it.
   - **Drawn as an isometric node graph** (line style after `@lucasmarkes/hairline`, no code from it): three inlet
     tiles, the five trunk stations, and real branches as spurs (spam bin after Read, Slack off HubSpot, Day 0 / 2 / 5
@@ -30,7 +30,7 @@ Read this before changing the UI.
     icons don't turn. Labels are page text in the SVG, Read and the days sit below their tiles so no track crosses a
     label. The drawing is `aria-hidden`; the station list under it says the same as text.
   - **Only real times.** A stage shows a time only when it comes from a real call: Read shows the live model's time,
-    and Match and Follow-ups show their real database work. HubSpot, Slack and Sheet show "stand-in, no live call"
+    Follow-ups the live model's time for writing the three messages, and Match its real database work. HubSpot, Slack and Sheet show "stand-in, no live call"
     while a stand-in answers for them (`stand-ins.ts`), and the route gives no total then.
   - **Each station carries a few words on what it guarantees.**
   - **When every station is done**, the route says the total ("All six stations in 283 ms"), or just "All six stations done." while stand-ins answer.
@@ -126,10 +126,14 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
     "Edited by you · see the AI's draft". Counted in demo days.
   - "Reply as …", then a `details` ("Show details") holding the contact line, Budget / Timeline / Language and the
     messages with their mini route (`Rail.tsx`). Two levels, no more.
-  - Spam is a collapsed `details` under the board.
+  - A lead marked to check: the chip says "Check this lead" instead of a tier whose score means nothing, and a bordered
+    list under the name says why. Its follow-ups always wait for approval.
+  - Spam is an open list under the board, each message with a "Not spam" button: what the filter hides must stay easy to
+    see and undo.
 - **Proof strip** (`page.tsx`, values in `_site/proof.ts`):
-  - "Your leads, all in one place", then five measured numbers (1,000 leads in 10 s; 16 leads/s per worker; intake
-    under 26 ms; HubSpot 91 of 100; ≈1,400 AI tokens per lead), each linked to its evidence, plus a source line.
+  - "Your leads, all in one place", then five things it does for you, each linked to where it shows. The load claim is
+    the real run (1,000 inquiries in 10 s through the real Gemini, HubSpot, Slack and Google Sheets), and a source
+    line says so.
   - Two columns on a phone, five on a laptop.
 - **FAQ** (`_site/Questions.tsx`): six "What if…?" worries as `<details>` dropdowns, closed until clicked, rows as wide
   as the board (answer text held to 72ch). Each answer is a sentence or two with one measured number, linked to where

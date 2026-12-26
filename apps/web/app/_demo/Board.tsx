@@ -1,9 +1,9 @@
 // The lead board: one card per contact (not per message), so a second message from the same person lands on the
 // same card as "Merged, not duplicated". Spam sits apart, collapsed.
 import { useState } from "react";
-import { CheckCheck, CheckCircle2, Circle, CircleSlash, Clock, Hourglass, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, ShieldCheck, X } from "lucide-react";
+import { CheckCheck, CheckCircle2, Circle, CircleSlash, Clock, Hourglass, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, ShieldCheck, TriangleAlert, Undo2, X } from "lucide-react";
 import type { Channel, Contact, Followup, Message, SendMode, Tier } from "./types";
-import { CHANNEL_NAME, clockDay, clockTime, languageName, money, relative, TIER_NAME } from "./format";
+import { CHANNEL_NAME, clockDay, clockTime, languageName, money, relative, TIER_NAME, unscored } from "./format";
 import { Rail } from "./Rail";
 
 const ICON: Record<Channel, typeof Mail> = { whatsapp: MessageCircle, form: PanelTop, email: Mail };
@@ -18,6 +18,10 @@ export function TierChip({ tier, score }: { tier: Tier; score: number | null }) 
       {TIER_NAME[tier]} lead{tier !== "spam" && score !== null ? ` · ${score}` : ""}
     </span>
   );
+}
+
+function CheckChip({ label }: { label: string }) {
+  return <span className="stamp border border-warm bg-warm-soft text-warm">{label}</span>;
 }
 
 type Shown = (m: Message) => number;
@@ -49,6 +53,7 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, bus
   const synced = !!c.crmId && crmQueued;
   const alerted = c.messages.some((m) => past(m, 4, "notify"));
   const scheduled = c.messages.some((m) => past(m, 5, "schedule"));
+  const toCheck = leads.flatMap((l) => l!.review);
   const contactLine = [c.company, c.email, c.phone].filter(Boolean).join(" · ");
 
   const merged = c.messages.find((m) => m.lead?.merged && past(m, 2))?.lead ?? null;
@@ -64,8 +69,15 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, bus
           <h3 id={`c-${c.id}`} className="display text-[1.25rem]">{c.name ?? "Unnamed contact"}</h3>
           {need && <p data-need className="mt-0.5 break-words text-[0.9375rem]">{need}</p>}
         </div>
-        {tier && <TierChip tier={tier} score={score} />}
+        {ranked[0] && unscored(ranked[0]) ? <CheckChip label={unscored(ranked[0])!} /> : tier && <TierChip tier={tier} score={score} />}
       </header>
+      {toCheck.length > 0 && (
+        <ul className="mt-3 space-y-1 rounded-control border border-warm px-3 py-2 text-sm" aria-label="To check on this lead">
+          {toCheck.map((r, i) => (
+            <li key={i} className="flex items-start gap-1.5"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warm" /><span className="min-w-0 break-words">{r.note}</span></li>
+          ))}
+        </ul>
+      )}
 
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted" aria-label="Where this lead went">
         <li className="flex items-center gap-1.5">
@@ -86,7 +98,7 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, bus
           Writing again counts as a reply, so the ones below that weren&apos;t sent yet stop.
         </p>
       )}
-      {scheduled && <FollowupList c={c} now={now} unitSeconds={unitSeconds} busy={busy} recordOnly={recordOnly} sendMode={sendMode} onDecide={onDecide} />}
+      {scheduled && <FollowupList c={c} now={now} unitSeconds={unitSeconds} busy={busy} recordOnly={recordOnly} sendMode={toCheck.length ? "approval" : sendMode} checked={toCheck.length > 0} onDecide={onDecide} />}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onReply(c)} disabled={busy}>
@@ -124,8 +136,8 @@ const FOLLOWUP_DAYS = [0, 2, 5];
  * On Require approval each waits for Approve (or Edit, or Reject); on Auto-send it goes out on its day unless edited
  * or cancelled first. Times are in demo days (a demo "day" can be seconds long when testing).
  */
-function FollowupList({ c, now, unitSeconds, busy, recordOnly, sendMode, onDecide }: {
-  c: Contact; now: string; unitSeconds: number; busy: boolean; recordOnly: boolean; sendMode: SendMode; onDecide: Decide;
+function FollowupList({ c, now, unitSeconds, busy, recordOnly, sendMode, checked, onDecide }: {
+  c: Contact; now: string; unitSeconds: number; busy: boolean; recordOnly: boolean; sendMode: SendMode; checked: boolean; onDecide: Decide;
 }) {
   if (!c.followups.length) return null;
   const list = [...c.followups].sort((a, b) => a.n - b.n);
@@ -136,7 +148,7 @@ function FollowupList({ c, now, unitSeconds, busy, recordOnly, sendMode, onDecid
   return (
     <section className="mt-4" aria-labelledby={`fu-${c.id}`}>
       <h4 id={`fu-${c.id}`} className="text-xs font-semibold text-faint">
-        Follow-up messages the AI wrote · {sendMode === "approval" ? "each waits for your approval" : "sent automatically on their day"}
+        {checked ? "Follow-up messages" : "Follow-up messages the AI wrote"} · {sendMode === "approval" ? "each waits for your approval" : "sent automatically on their day"}
       </h4>
       <ol className="mt-2 space-y-2">
         {list.map((f) => <FollowupItem key={f.id} c={c} f={f} busy={busy} recordOnly={recordOnly} due={inDays(f.dueAt)} onDecide={onDecide} />)}
@@ -237,19 +249,25 @@ export function PendingCard({ m, shown }: { m: Message; shown: number }) {
   );
 }
 
-export function Filtered({ list }: { list: Message[] }) {
+export function Filtered({ list, onNotSpam, busy }: { list: Message[]; onNotSpam: (m: Message) => void; busy: boolean }) {
   if (!list.length) return null;
   return (
-    <details className="border-t border-line pt-4">
-      <summary className="cursor-pointer text-sm font-medium">Filtered as spam ({list.length}): no CRM record, no alert, no follow-ups</summary>
-      <ul className="mt-3 space-y-3">
+    <section className="border-t border-line pt-4" aria-labelledby="filtered-h">
+      <h3 id="filtered-h" className="text-sm font-semibold">Filtered as spam ({list.length})</h3>
+      <p className="mt-1 max-w-[75ch] text-sm text-muted">The AI called these spam, and the message itself reads like a sales pitch or a scam. They get no CRM record, no alert and no follow-ups, unless you say otherwise.</p>
+      <ul className="mt-3 divide-y divide-line">
         {list.map((m) => (
-          <li key={m.id} className="text-sm">
-            <span className="text-xs text-muted">{CHANNEL_NAME[m.channel]} · {clockTime(m.receivedAt)}</span>
-            <p className="break-words text-muted" dir="auto">{m.body}</p>
+          <li key={m.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 text-sm">
+            <div className="min-w-0 flex-1 basis-60">
+              <span className="text-xs text-muted">{m.fromName ? `${m.fromName} · ` : ""}{CHANNEL_NAME[m.channel]} · {clockTime(m.receivedAt)}</span>
+              <p className="break-words" dir="auto">{m.body}</p>
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy || m.status !== "done"} onClick={() => onNotSpam(m)} aria-label={`Not spam: the message from ${m.fromName ?? "this sender"}`}>
+              <Undo2 size={16} aria-hidden /> Not spam
+            </button>
           </li>
         ))}
       </ul>
-    </details>
+    </section>
   );
 }

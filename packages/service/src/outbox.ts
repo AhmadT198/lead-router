@@ -5,6 +5,7 @@
 //   sending, recent             ->           "busy": someone else is sending right now
 //   sent                        ->           "sent": done already, skip
 // Marking sent is a separate transaction, so a crash between the send and the mark is a real, tested case.
+import { UnknownOutcome } from "@lr/adapters";
 import { db } from "@lr/db";
 
 export type ClaimResult = "claimed" | "stale" | "busy" | "sent" | "failed";
@@ -35,6 +36,10 @@ export async function markSent(key: string, providerId: string | null) {
 /** Gives the claim back so a retry can take it (the send failed before anything went out). */
 export async function release(key: string, err: unknown) {
   await db().outbox.update({ where: { idempotencyKey: key }, data: { state: "queued", sendingSince: null, lastError: String((err as Error)?.message ?? err).slice(0, 1000) } });
+}
+/** It may or may not have gone out: `sending` but already stale, so whoever takes it next checks first. */
+export async function markUnsure(keys: string[], err: unknown) {
+  await db().outbox.updateMany({ where: { idempotencyKey: { in: keys } }, data: { state: "sending", sendingSince: new Date(0), lastError: String((err as Error)?.message ?? err).slice(0, 1000) } });
 }
 export async function markFailed(key: string, why: string) {
   await db().outbox.update({ where: { idempotencyKey: key }, data: { state: "failed", lastError: why.slice(0, 1000) } });
@@ -75,13 +80,17 @@ export async function sendOnce(
     } catch (e) {
       // Still unknown whether it went out. Stay `sending` (never `queued`, which would send without checking)
       // but stale again, so the next attempt checks again instead of waiting out a fresh claim.
-      await db().outbox.update({ where: { idempotencyKey: key }, data: { sendingSince: new Date(0), lastError: String((e as Error)?.message ?? e).slice(0, 1000) } });
+      await markUnsure([key], e);
       throw e;
     }
     if (found !== null) { await markSent(key, found); return "reconciled"; }
   }
   let id: string | null;
-  try { id = await send(); } catch (e) { await release(key, e); throw e; }
+  try { id = await send(); } catch (e) {
+    // It may have gone out (a timeout, a 5xx): where the service can be asked, the next attempt asks before sending.
+    if (e instanceof UnknownOutcome && reconcile) await markUnsure([key], e); else await release(key, e);
+    throw e;
+  }
   await markSent(key, id);
   return "sent";
 }

@@ -14,9 +14,13 @@
     "infra:up": "docker compose -f infra/docker-compose.yml --env-file .env up -d --wait postgres redis redis-http",
     "obs:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile obs up -d jaeger prometheus grafana",
     "replay": "tsx --env-file=.env scripts/replay.ts",
+    "not-spam": "tsx --env-file=.env scripts/not-spam.ts",
+    "check:replay": "tsx --env-file=.env scripts/replay-check.ts",
+    "vertex:check": "tsx --env-file=.env scripts/vertex-check.ts",
     "record:ai": "tsx --env-file=.env scripts/record-ai.ts",
     "load:run": "tsx --env-file=.env load/run.ts",
     "load:all": "bash load/all.sh",
+    "load:real": "tsx --env-file=.env load/real.ts",
     "load:verify": "tsx --env-file=.env load/verify.ts",
     "load:image": "docker compose -f infra/docker-compose.yml --env-file .env --profile load build worker",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
@@ -49,5 +53,12 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "effect@<3.22.1": "3.22.1",
+      "mysql2@<3.25.0": "3.27.0",
+      "semver@>=7.0.0 <7.8.6": "7.8.6"
+    }
   }
 }

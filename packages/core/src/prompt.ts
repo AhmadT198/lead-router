@@ -1,11 +1,14 @@
-// The extraction prompt. The same file is written into the n8n workflow by `pnpm n8n:sync`,
-// and a test checks both copies are identical.
+// The two prompts: one call reads the message into a lead record, a second one writes the three replies from the
+// checked facts. `pnpm n8n:build` writes the same files into the n8n workflow.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { DraftFacts } from "./followup";
 
-export const PROMPT_VERSION = "extract-v3";
+export const PROMPT_VERSION = "extract-v5";
+export const DRAFTS_VERSION = "drafts-v1";
 export const PROMPT_TEMPLATE = readFileSync(fileURLToPath(new URL("../prompt/extract.md", import.meta.url)), "utf8");
+export const DRAFTS_TEMPLATE = readFileSync(fileURLToPath(new URL("../prompt/drafts.md", import.meta.url)), "utf8");
 
 /** The rubric, one rule per line, as the demo shows and edits it. The first line says what the business is. */
 export const DEFAULT_SCORING_RULE_LIST: readonly string[] = [
@@ -41,15 +44,25 @@ export const sameRules = (a: readonly string[], b: readonly string[]) => a.lengt
 export const DEFAULT_SCORING_RULES = rulesText(DEFAULT_SCORING_RULE_LIST);
 
 /**
- * The rules one call runs under, as text. `custom` is set when they differ from the defaults: recorded answers
- * were made under the defaults, so they must not be replayed then.
+ * The rules a lead's two calls run under, as text. `custom` (reading) and `customWriting` (the replies) are set when
+ * they differ from the defaults: recorded answers were made under the defaults, so they must not be replayed then.
  */
-export type PromptRules = { scoring: string; writing: string; custom?: boolean };
+export type PromptRules = { scoring: string; writing: string; custom?: boolean; customWriting?: boolean };
 export const DEFAULT_RULES: PromptRules = { scoring: DEFAULT_SCORING_RULES, writing: rulesText(DEFAULT_WRITING_RULES) };
 
 export function systemPrompt(rules: PromptRules = DEFAULT_RULES): string {
-  return PROMPT_TEMPLATE.replace("{{SCORING_RULES}}", rules.scoring.trim()).replace("{{WRITING_RULES}}", rules.writing.trim());
+  return PROMPT_TEMPLATE.replace("{{SCORING_RULES}}", () => rules.scoring.trim());
 }
+
+/** The scoring list's first line says what the business is; the writer needs that line and none of the others. */
+export const businessLine = (scoring: string) => scoring.split("\n").map((l) => l.replace(/^- /, "").trim()).find((l) => /^the business:/i.test(l)) ?? "";
+export function draftsPrompt(rules: PromptRules = DEFAULT_RULES): string {
+  return DRAFTS_TEMPLATE.replace("{{BUSINESS}}", () => businessLine(rules.scoring)).replace("{{WRITING_RULES}}", () => rules.writing.trim());
+}
+/** The writer's user turn: the checked facts, never the message itself. */
+export const factsPrompt = (f: DraftFacts) => JSON.stringify(f, null, 1);
+/** Recorded replies are looked up by the exact facts they were written from. */
+export const factsKey = (f: DraftFacts) => createHash("sha256").update(`${DRAFTS_VERSION}\n${factsPrompt(f)}`).digest("hex").slice(0, 32);
 
 /** The user turn: the message, quoted and labelled as data. */
 export function userPrompt(m: { channel: string; body: string; from: { name?: string; email?: string; phone?: string } }): string {

@@ -541,6 +541,9 @@ describe("rules", () => {
     expect((r.out as { error?: string }).error).toMatch(/own rules need the live AI/);
     const { promptRulesFor, defaultTenant } = await import("../src");
     const rules = await promptRulesFor(await defaultTenant(), cookie);
-    expect(rules).toMatchObject({ custom: true, writing: "- Always mention the budget." });
+    // Its own writing rules only stop the recorded replies; its own scoring rules stop the recorded reading.
+    expect(rules).toMatchObject({ custom: false, customWriting: true, writing: "- Always mention the budget." });
+    await save(cookie, { writing: null, scoring: ["The business: a florist.", "Raises the score: roses."] });
+    expect(await promptRulesFor(await defaultTenant(), cookie)).toMatchObject({ custom: true, customWriting: true }); // the writer is told the business too
   });
 });

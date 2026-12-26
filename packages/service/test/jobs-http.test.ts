@@ -42,6 +42,9 @@ describe("QStash callbacks", () => {
   it("the sweep endpoint needs the cron secret", async () => {
     expect((await sweepPost(new Request("http://x/api/cron/sweep", { method: "POST" }))).status).toBe(401);
     expect((await sweepPost(new Request("http://x/api/cron/sweep", { method: "POST", headers: { authorization: "Bearer wrong" } }))).status).toBe(401);
+    // Same number of characters, more bytes: this used to throw (a 500) instead of refusing.
+    const odd = `Bearer \u00e9${"a".repeat(config().CRON_SECRET.length - 1)}`;
+    expect((await sweepPost(new Request("http://x/api/cron/sweep", { method: "POST", headers: { authorization: odd } }))).status).toBe(401);
   });
 });
 
@@ -50,7 +53,7 @@ describe("QStash: a job that keeps failing", () => {
   afterAll(async () => {
     await db().inboundMessage.deleteMany({ where: { sandboxId: sandbox } });
   });
-  it("answers 500 so QStash retries, and on the last retry keeps it in the dead-letter table", async () => {
+  it("when the AI never answers: 500 so QStash retries, then the lead goes on unread, marked for a person", async () => {
     setDeps({ llm: { async extract() { throw new Error("every model down (test)"); } } });
     const t = await defaultTenant();
     const m = await db().inboundMessage.create({ data: { tenantId: t.id, sandboxId: sandbox, channel: "form", externalId: `${sandbox}-1`, body: "Need a site", receivedAt: new Date() } });
@@ -60,7 +63,23 @@ describe("QStash: a job that keeps failing", () => {
 
     expect((await call(body, sig(), "process-lead", 0)).status).toBe(500);
     expect(await dead()).toBe(0);
-    expect((await call(body, sig(), "process-lead", config().QSTASH_RETRIES)).status).toBe(500);
+    expect((await call(body, sig(), "process-lead", config().QSTASH_RETRIES)).status).toBe(200);
+    expect(await dead()).toBe(0);
+    const l = await db().lead.findUniqueOrThrow({ where: { messageId: m.id }, include: { message: true, contact: { include: { followups: true } } } });
+    expect(l.message.status).toBe("done");
+    expect((l.extracted as { review: { kind: string }[] }).review.map((r) => r.kind)).toEqual(["unread"]);
+    expect(l.contact!.followups.map((f) => [f.state, f.approval])).toEqual(Array(3).fill(["scheduled", "pending"]));
+    await db().contact.delete({ where: { id: l.contactId! } });
+  });
+
+  it("when something other than the AI is down, the last retry keeps the job in the dead-letter table", async () => {
+    const x = { name: null, company: null, email: null, phone: null, need: "A site", budget: null, timeline: null, urgency: "low" as const, language: "en", score: 20, reason: "t", suggestedReply: "Hi", isSpam: false };
+    setDeps({ llm: { async extract() { return { value: x, model: "test:fixed" }; } }, lock: { async acquire() { throw new Error("Redis down (test)"); } } });
+    const t = await defaultTenant();
+    const m = await db().inboundMessage.create({ data: { tenantId: t.id, sandboxId: sandbox, channel: "form", externalId: `${sandbox}-2`, body: "Need a site", receivedAt: new Date() } });
+    const body = JSON.stringify({ messageId: m.id });
+    const dead = () => db().deadLetter.count({ where: { payload: { equals: { messageId: m.id } } } });
+    expect((await call(body, sign(config().QSTASH_CURRENT_SIGNING_KEY, ours(), body), "process-lead", config().QSTASH_RETRIES)).status).toBe(500);
     expect(await dead()).toBe(1);
     expect((await db().inboundMessage.findUniqueOrThrow({ where: { id: m.id } })).status).toBe("failed");
     await db().deadLetter.deleteMany({ where: { payload: { equals: { messageId: m.id } } } });

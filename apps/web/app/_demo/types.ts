@@ -9,6 +9,8 @@ export type Lead = {
   id: string; tier: Tier | null; score: number | null; reason: string | null; suggestedReply: string | null; model: string | null;
   merged: boolean; mergedBy: string | null; completedAt: string | null;
   need: string | null; budget: { amount: number; currency: string } | null; timeline: string | null; language: string | null; urgency: string | null;
+  /** What a person should check: the AI's answer didn't hold up against the message (packages/core/src/safety.ts). */
+  review: { kind: "not-spam" | "unread" | "contact" | "budget" | "released"; note: string }[];
 };
 export type Message = {
   id: string; channel: Channel; body: string; fromName: string | null; receivedAt: string; createdAt: string;

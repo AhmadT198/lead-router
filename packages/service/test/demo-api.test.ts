@@ -8,7 +8,7 @@ import type { InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
 import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
 import {
-  closeDeps, closeQueue, clearSandbox, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoStateGet, demoSkipPost, runLead, SANDBOX_COOKIE, setDeps,
+  closeDeps, closeQueue, clearSandbox, demoNotSpamPost, demoReplyPost, demoResetPost, demoRulesPost, demoSendPost, demoStateGet, demoSkipPost, runLead, SANDBOX_COOKIE, setDeps,
 } from "../src";
 
 const answers = new Map((fixtures.leads as { message: { body: string }; extraction?: LeadExtraction }[]).filter((f) => f.extraction).map((f) => [f.message.body, f.extraction!]));
@@ -132,6 +132,16 @@ describe("sending", () => {
     expect([s.freeText, s.freeTextCode]).toEqual([false, "mock"]);
     expect(s.freeTextWhy).toMatch(/Live AI is off/);
     expect((await state(first.cookie)).contacts).toHaveLength(1); // nothing was added
+  });
+
+  it("Not spam without a board, or on one that is gone, says so instead of claiming it worked", async () => {
+    const s = await send({ channel: "whatsapp", presetId: "D03" });
+    const leadId = (await state(s.cookie) as unknown as { filtered: { lead: { id: string } }[] }).filtered[0]!.lead.id;
+    const none = await demoNotSpamPost(post("not-spam", { leadId }));
+    cookieOf(none);
+    expect(none.status).toBe(404);
+    await clearSandbox(s.cookie);
+    expect((await demoNotSpamPost(post("not-spam", { leadId }, s.cookie))).status).toBe(404);
   });
 
   it("spam goes to the filtered list, not the board", async () => {

@@ -32,6 +32,8 @@ describe("QStash", () => {
     expect(parseConfig({ ...base, QUEUE_BACKEND: "qstash" }).CRM_SYNC).toBe("inline");
     expect(parseConfig({ ...base }).CRM_SYNC).toBe("batch");
     expect(() => parseConfig({ ...base, QUEUE_BACKEND: "qstash", CRM_SYNC: "batch" })).toThrow(/CRM_SYNC=batch/);
+    expect(parseConfig({ ...base }).SLACK_SHEET_SYNC).toBe("inline");
+    expect(() => parseConfig({ ...base, QUEUE_BACKEND: "qstash", SLACK_SHEET_SYNC: "batch" })).toThrow(/SLACK_SHEET_SYNC=batch/);
   });
 });
 

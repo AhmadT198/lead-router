@@ -23,7 +23,9 @@ const answers = new Map<string, LeadExtraction>();
 const llm = { calls: 0, async extract(m: InboundMessage) { llm.calls++; return { value: answers.get(m.body) ?? x(), model: "test:fixed" }; } };
 
 async function message(channel: Channel, from: { name?: string; email?: string; phone?: string }, extraction: LeadExtraction, receivedAt = new Date()) {
-  const body = `test message ${sandbox} #${++n}`;
+  // The readings here are made up, so the message states their facts: otherwise the safety net would mark them.
+  const facts = [extraction.company, extraction.email, extraction.phone, extraction.name, extraction.budget && `budget ${extraction.budget.amount} ${extraction.budget.currency}`].filter(Boolean).join(", ");
+  const body = `test message ${sandbox} #${++n} ${facts}`;
   answers.set(body, extraction);
   const m = await db().inboundMessage.create({
     data: { tenantId, sandboxId: sandbox, channel, externalId: `${sandbox}-${n}`, fromName: from.name, fromEmail: from.email, fromPhone: from.phone, body, receivedAt },

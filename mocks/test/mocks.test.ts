@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { userPrompt } from "@lr/core";
+import { factsOf, factsPrompt, LeadReply, userPrompt } from "@lr/core";
 import { buildServer } from "../src/server";
-import { withDrafts } from "../src/llm";
 import fixtures from "../../fixtures/leads.json" with { type: "json" };
 
 const auth = { authorization: "Bearer test" };
@@ -13,9 +12,9 @@ describe("mock LLM", () => {
       if (!("extraction" in f) || !f.extraction) continue;
       const messages = [{ role: "system", content: "x" }, { role: "user", content: userPrompt(f.message) }];
       const plain = await app.inject({ method: "POST", url: "/llm/v1/chat/completions", payload: { model: "m", messages } });
-      expect(JSON.parse(plain.json().choices[0].message.content), f.id).toEqual(withDrafts(f.extraction as never));
+      expect(JSON.parse(plain.json().choices[0].message.content), f.id).toEqual(LeadReply.parse(f.extraction));
       const tool = await app.inject({ method: "POST", url: "/llm/v1/chat/completions", payload: { model: "m", messages, tools: [{ type: "function", function: { name: "json" } }] } });
-      expect(JSON.parse(tool.json().choices[0].message.tool_calls[0].function.arguments), f.id).toEqual(withDrafts(f.extraction as never));
+      expect(JSON.parse(tool.json().choices[0].message.tool_calls[0].function.arguments), f.id).toEqual(LeadReply.parse(f.extraction));
     }
     const stats = (await app.inject({ url: "/_stats" })).json();
     expect(stats.llm.fixtureHits).toBe(stats.llm.calls);
@@ -30,7 +29,16 @@ describe("mock LLM", () => {
     const events = r.body.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, ""));
     expect(events.at(-1)).toBe("[DONE]");
     const text = events.slice(0, -1).map((e) => JSON.parse(e).choices[0].delta.content ?? "").join("");
-    expect(JSON.parse(text)).toEqual({ output: withDrafts(f.extraction as never) }); // the model is asked for drafts too
+    expect(JSON.parse(text)).toEqual({ output: LeadReply.parse(f.extraction) });
+  });
+
+  it("answers the second call with three replies, from the facts alone", async () => {
+    const app = buildServer();
+    const content = factsPrompt(factsOf("Sara Khan", { need: "A chatbot {with braces}", timeline: null, language: "en" }));
+    const r = JSON.parse((await app.inject({ method: "POST", url: "/llm/v1/chat/completions", payload: { messages: [{ role: "user", content }] } })).json().choices[0].message.content);
+    expect(r.messages).toHaveLength(3);
+    expect(r.messages[1]).toMatch(/^Hi Sara,.*mock AI/);
+    expect((await app.inject({ url: "/_stats" })).json().llm).toMatchObject({ calls: 1, replyCalls: 1 });
   });
 
   it("reads unknown messages by rule and can be told to fail", async () => {

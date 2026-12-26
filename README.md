@@ -25,6 +25,9 @@ Lead Router does that work as each message arrives:
   needs, their budget, their timeline and their language. A message in Arabic or Spanish is summarised in English
   for the team, and the suggested first reply is in the lead's own language.
   Code, not the model, sets the tier: hot at 75 and up, warm 40–74, cold below 40, plus spam.
+- **The AI is never trusted alone.** Its answer is checked against the message before anything acts on it. Nobody is
+  filtered as spam unless the message itself also reads like a pitch or a scam, details it made up aren't used, and if it
+  never answers the lead still arrives, marked unread. See [The safety net around the AI](#the-safety-net-around-the-ai).
 - **Hot leads reach Slack at once,** with the name, company, score, what they need and their budget.
 - **One person is one contact.** A second message by email, phone, or a close name at the same company is merged
   into the same HubSpot contact instead of creating a duplicate.
@@ -40,27 +43,28 @@ Lead Router does that work as each message arrives:
 
 | Item | Per 100 leads | Notes |
 |---|---|---|
-| The model | **$0** on the free tiers; **≈ $0.11** at paid Gemini 3.5 Flash-Lite rates | About 1,450 input and 270 output tokens per lead (prompt, rules, schema and the message in; the lead record and three follow-up drafts out), the average of the 8 recorded sample reads (2026-12-20), at $0.30 / $2.50 per million tokens (Google's pricing page, checked 2026-11-28). Claude Haiku 5.5 at $0.10 / $0.50 would be ≈ $0.03. |
+| The model | **$0** on the free tiers; **≈ $0.10** at paid Gemini 3.5 Flash-Lite rates | About 1,270 input and 270 output tokens per lead, over two calls: one reads the message into the lead record, a second writes the three follow-ups (not for spam or someone who wrote before). The average of the 7 recorded sample leads (2026-12-27), at $0.30 / $2.50 per million tokens (Google's pricing page, checked 2026-11-28). Claude Haiku 5.5 at $0.10 / $0.50 would be ≈ $0.03. |
 | HubSpot | $0 extra | About 3 API requests per batch of up to 100 leads. The free CRM's limit is 100 requests per 10 s, and the service stays under it. |
 | Slack, Google Sheets, Gmail | $0 | Normal API use. |
 | Hosting, serverless edition | $0 on free tiers | Vercel Hobby, Supabase Postgres, Upstash Redis and QStash. QStash's free 1,000 messages a day carries 1 message per lead plus 3 follow-ups, so about 250 leads a day before retries. |
 | Hosting, worker edition | Your Kubernetes cluster or VM | Throughput below. |
 
-The model cost is an estimate from the prompt size, not a billed run. The mock model is used for every test and
-load run.
+The model cost comes from the token counts the provider reported, at list price. The 1,000-inquiry run on the real
+services used about $1.04 of Gemini. Tests and the other load runs use the mock model.
 
 ## Proof
 
 | Check | Result |
 |---|---|
 | The same 20 leads on both editions (re-sends, cross-channel merges, a fuzzy name match, spam, Arabic, Spanish, missing fields) | Both match `fixtures/` exactly: 17 leads, 3 duplicates ignored, 9 contacts, 0 duplicate creates. Runs in CI on every push (`parity.yml`). |
-| 1,000 inquiries in 10 s, one worker killed with SIGKILL halfway | 0 lost, 0 duplicated, 0 dead letters, after fixing a bug this run found (a dead worker's claim; see [load/results.md](load/results.md)). HubSpot (mock) never over 100 requests per 10 s. |
+| 1,000 inquiries in 10 s on the **real** Gemini, HubSpot, Slack and Google Sheets (2026-12-26, made-up leads) | Nothing lost or sent twice: 939 messages read, 939 sheet rows, 434 alerts for 434 hot leads. AI, sheet and HubSpot done in 48 s, Slack in 8.5 min (about one post a second). The AI wrongly called 25 real requests spam, so 847 people became 822 contacts; the prompt is fixed since. See [load/results.md](load/results.md). |
+| 1,000 inquiries in 10 s, one worker killed with SIGKILL halfway (mock model and HubSpot) | 0 lost, 0 duplicated, 0 dead letters, after fixing a bug this run found (a dead worker's claim; see [load/results.md](load/results.md)). HubSpot (mock) never over 100 requests per 10 s. |
 | Throughput | One worker ≈ 16 leads/s; four keep up with 50/s with lead times under 1 s. Webhooks answer in 8–27 ms (p95) whatever the backlog. Measured 2026-12-20. |
 | A reply stops the follow-ups | Unit tests on both queue backends, and the browser test of the demo. |
 | Helm chart on kind in CI | Installs and passes `helm test` (`kind.yml`). |
 | The demo UI | Playwright runs the whole demo script, plus axe and a no-sideways-scroll check at 1440, 768, 390 and 320 px in light and dark. |
 
-The model and HubSpot were mocks in the load tests. The mock model answers after 300–800 ms, and the mock HubSpot
+The model and HubSpot were mocks in the kill and throughput runs. The mock model answers after 300–800 ms, and the mock HubSpot
 returns 429s above the real limit.
 
 ## Two editions, and when to use which
@@ -95,13 +99,39 @@ expensive.
      request: a message within `DEAL_GAP_DAYS` (14) of the last one updates the current Deal, a later one opens a new
      Deal linked to the same Contact. A new Deal starts in `HUBSPOT_PIPELINE`/`HUBSPOT_DEALSTAGE`; later updates
      leave the stage to the sales team.
-   - **notify:** Slack, for hot leads only.
-   - **schedule:** follow-ups on day 0, 2 and 5, using the three texts the model drafted in the same call that scored the
-     lead. Each checks for a reply when it's due. With `FOLLOWUP_SEND_MODE=approval` (a demo board's default) nothing goes
+   - **notify:** Slack, for hot leads and for leads a person should check.
+   - **schedule:** a second model call writes the three follow-ups, for new contacts only. It gets the checked facts (first
+     name, need, timeline, language) and the writing rules, never the message itself. If it fails, built-in texts are
+     used and the lead goes on; a lead who didn't write in English then waits for approval. They go out on day 0, 2 and 5. Each checks for a reply when it's due. With `FOLLOWUP_SEND_MODE=approval` (a demo board's default) nothing goes
      out until a person approves it. Approving one that is already due sends it right away.
    - **sheet:** one row per lead.
-3. **Failures:** a job that fails every retry lands in the dead-letter table. Replay it from `/admin` or with
+3. **Failures:** when the AI is what failed, the lead goes on without it, marked unread. Any other job that fails every
+   retry lands in the dead-letter table. Replay it from `/admin` or with
    `pnpm replay <id|--all>`.
+
+## The safety net around the AI
+
+A model can answer the same message differently twice, and in the 1,000-request test it called 25 real customers spam.
+`packages/core/src/safety.ts` (the same rules are in the n8n edition) checks each answer before anything acts on it:
+
+| The AI… | What happens |
+|---|---|
+| calls a message spam, and the message reads like a pitch or a scam | Filtered: sheet row only. It stays listed, with a **Not spam** button (or `pnpm not-spam <lead id>`) |
+| calls a message spam, and it doesn't read like one | Kept as a lead and marked "Check this lead" |
+| gives an email, phone, name or company that isn't in the message | Not used, so it can't merge two customers; marked to check |
+| gives a budget that isn't in the message | Kept, and marked to check |
+| never answers, on any retry | The lead goes on unread, with the message as it came. It isn't scored later: a person reads it |
+
+A lead marked to check sends a Slack alert, and its follow-ups wait for approval even on Auto-send (the n8n edition doesn't
+send them). `lr_ai_checks_total` counts each kind.
+
+**What it guarantees:** no one is dropped on the AI's word alone, and whatever is filtered can be brought back. **What it
+doesn't:** that every answer is right. A wrong score, or spam the AI lets through, isn't caught. The check leans towards
+keeping people, so some sales pitches will reach you marked "Check this lead". Names and companies are only compared in
+messages written in Latin script.
+
+`pnpm check:replay <run>` runs the check over the answers saved by a load run, with no AI calls. On the 1,000-request run
+it keeps all 25 and marks 1 of the other 914.
 
 ## Run it locally
 
@@ -128,6 +158,7 @@ Then open http://localhost:3000.
 | `pnpm suite --target prod` / `--target n8n` | The shared 20-lead suite against one edition (set `FOLLOWUP_UNIT_SECONDS=30` for web and worker) |
 | `pnpm race --target prod` / `--target n8n` | One new person on two channels at the same moment, 10 times; counts the contacts made |
 | `pnpm --filter @lr/web e2e` | Playwright + axe against the running site |
+| `pnpm load:real` | 1,000 generated inquiries through the real services, read back from each (needs keys, costs about $1; see [load/real.ts](load/real.ts)) |
 | `pnpm load:all` | All five load runs with k6 and Docker workers, then verification |
 | `pnpm obs:up` | Jaeger (:16687), Prometheus (:9092) and Grafana (:3031) |
 | `pnpm n8n:up && pnpm n8n:setup` | The n8n edition on :5678 |
@@ -162,7 +193,7 @@ startup option that the raw SQL and the trigram match rely on.
 - A new visitor passes Cloudflare Turnstile once, before their board exists. A cookie only counts if the server made
   that board, so a hand-made cookie can't skip the check.
 - Per network, per hour: 60 actions, 20 new boards, 30 sample messages and 10 messages of the visitor's own.
-- One daily model budget for the whole app (`DAILY_LLM_CALLS`, default 300). The sample messages and "Reply as
+- One daily model budget for the whole app (`DAILY_LLM_CALLS`, default 300: about 150 new leads, at two calls each). The sample messages and "Reply as
   lead" replay answers recorded from Gemini (`pnpm record:ai`, in `fixtures/recordings/extract.json`), so they cost
   nothing while the board's rules are the defaults. The visitor's own text, and any sample under rules the visitor
   edited, calls the live model (after the same bot check) and is refused once the budget is spent.
@@ -182,7 +213,7 @@ the mock model. The form intake also needs `INTAKE_TOKEN` there, so no one can s
 (`DEFAULT_SCORING_RULE_LIST` and `DEFAULT_WRITING_RULES` in `packages/core/src/prompt.ts`; a demo board keeps its own
 copy, edited on the Rules tab). `FOLLOWUP_SEND_MODE=auto|approval` sets whether follow-ups outside the demo wait for a
 person; demo boards start on approval. The tier thresholds are in `packages/core/src/tier.ts`. The prompt itself is
-`packages/core/prompt/extract.md`; change `PROMPT_VERSION` with it, then run `pnpm n8n:build` so the n8n
+`packages/core/prompt/extract.md` (reading) and `drafts.md` (the follow-ups); change `PROMPT_VERSION` or `DRAFTS_VERSION` with it, then run `pnpm n8n:build` so the n8n
 edition gets the same prompt.
 
 **Connect the real services** (all are `.env` changes; keys go in `.env`, never in the repo):
@@ -206,7 +237,7 @@ edition gets the same prompt.
 - **The model chain is not the brief's Claude Haiku.** It uses the same free chain as the sibling demos: Gemini
   3.5 Flash-Lite, then NVIDIA Nemotron. Haiku can go in `LLM_CHAIN` through OpenRouter as a config change
   (`openrouter:` plus OpenRouter's model id, with `OPENROUTER_API_KEY`). That path is not tested.
-- **HubSpot was checked on a real free account (21 Dec 2026), not under load.** `pnpm hubspot:check` passed all 13
+- **HubSpot was checked on a real free account (21 Dec 2026), and under load on 26 Dec 2026.** `pnpm hubspot:check` passed all 13
   checks. That run found three things the mock had hidden, now fixed and copied into the mock: an update's reply
   leaves out the id property unless it is sent, so a second Deal went unlinked; a currency the account hasn't turned
   on is refused (now kept in the description); an email on a reserved domain such as `.example` fails the whole
@@ -219,7 +250,8 @@ edition gets the same prompt.
   and the channel's ID (both now in `.env.example`), and that the alert text ran the need into "Budget" without a full
   stop (fixed in both editions).
 - **Not run against real WhatsApp.** No account exists yet; the mock follows Meta's documented request shapes.
-- **Load tests:** one machine, at most 4 workers and 100 requests per second, with the mock model. The QStash
+- **Load tests:** one machine, at most 4 workers and 100 requests per second. One run used the real
+  services; the worker kill and the scaling runs used the mock model and HubSpot. The QStash
   backend and more than one web process were not load-tested.
 - **Real follow-up sending:** with `FOLLOWUP_MODE=real`, only recipients on `FOLLOWUP_REAL_ALLOWLIST` get a
   message; anyone else's follow-up is stopped before any request. Tested with a stand-in sender, not real WhatsApp.

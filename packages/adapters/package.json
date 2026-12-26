@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.129",
+    "@ai-sdk/google-vertex": "5.0.150",
     "@ai-sdk/openai-compatible": "3.0.97",
     "@lr/core": "workspace:*",
     "@upstash/qstash": "^2.13.0",

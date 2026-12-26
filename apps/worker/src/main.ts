@@ -3,7 +3,7 @@ import { startTracing, stopTracing } from "@lr/service/tracing";
 import { startWorker, type Handler } from "@lr/adapters";
 import { closeDb } from "@lr/db";
 import {
-  closeDeps, closeQueue, config, deadLetter, markWorkerProcess, metrics, processLead, queue, sendFollowup, startCrmBatcher, startMetricsServer, sweepFollowups, sweepStuck,
+  closeDeps, closeQueue, config, deadLetter, markWorkerProcess, metrics, processLead, queue, sendFollowup, startCrmBatcher, startMetricsServer, startSendLoops, sweepFollowups, sweepStuck,
 } from "@lr/service";
 
 const tracing = startTracing("lead-router-worker");
@@ -29,6 +29,8 @@ const workers = [
 ];
 // HubSpot sync in batches of up to 100 (CRM_SYNC=batch). Every worker runs one; SKIP LOCKED shares the rows.
 const batcher = c.CRM_SYNC === "batch" ? startCrmBatcher({ onError: (e) => console.error("crm-batch:", e.message) }) : null;
+// Slack alerts and sheet rows at the pace those services accept (SLACK_SHEET_SYNC=batch).
+const sendLoops = c.SLACK_SHEET_SYNC === "batch" ? startSendLoops({ onError: (e) => console.error("send-loops:", e.message) }) : null;
 // Every minute, re-queue messages that were stored but never (or no longer) queued. See sweep.ts.
 const sweeper = setInterval(() => {
   sweepStuck(queue()).then((n) => { if (n) console.log(`sweeper: re-queued ${n} stuck message(s)`); }).catch((e) => console.error("sweeper:", e.message));
@@ -47,6 +49,7 @@ async function stop(signal: string) {
   console.log(`worker ${process.pid}: ${signal}, finishing current jobs`);
   await Promise.all(workers.map((w) => w.close())); // waits for jobs in progress
   await batcher?.stop();
+  await sendLoops?.stop();
   metricsServer?.close();
   await closeQueue();
   await closeDeps();

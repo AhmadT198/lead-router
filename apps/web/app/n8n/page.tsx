@@ -38,7 +38,7 @@ const COMPARE: [string, string, string][] = [
   ["One new person on two channels at the same moment", `Two HubSpot contacts in ${RACE.n8nDoubled} of ${RACE.trials} trials: both runs search before either creates`, `One contact in ${RACE.prodOne} of ${RACE.trials} trials`],
   ["HubSpot's 100 requests per 10 s", "Each run calls HubSpot on its own; nothing counts across runs", "One budget of 90 per 10 s in Redis, shared by every worker, and batched writes"],
   ["A crash halfway", "The run fails; the error workflow posts to Slack", "Finished steps are skipped on retry, and every write goes through an outbox, so nothing is sent twice"],
-  ["Changing how leads are scored or follow-ups are written", "Edit the rule lines inside the prompt of the LLM node, by hand; one set for everyone", "Two lists per business, the scoring rules and the writing rules, edited in the app (the demo's Rules tab)"],
+  ["Changing how leads are scored or follow-ups are written", "Edit the rule lines inside the prompts of the two LLM nodes, by hand; one set for everyone", "Two lists per business, the scoring rules and the writing rules, edited in the app (the demo's Rules tab)"],
   ["Checking follow-ups before they go", "None: each follow-up goes out on its day as the AI wrote it", "Auto-send or Require approval: with approval, each draft waits on the lead's card for Approve, Edit or Reject"],
   ["The same person asks for something new weeks later", "One HubSpot deal per person: the new ask overwrites the old one", "A new deal after 14 quiet days, linked to the same contact; replies within 14 days update the current deal"],
   ["Seeing what happened", "n8n's execution log", "Traces from webhook to HubSpot, Prometheus metrics and a Grafana dashboard"],
@@ -49,8 +49,8 @@ export default function N8n() {
     <>
       <PageHead title="The same lead intake, built in n8n">
         <p>
-          One n8n workflow of {nodes.length} nodes does the core job of the production edition: three webhooks, the same prompt and
-          schema, the same default scoring rules, HubSpot, Slack, a Google Sheet, and the day 0, 2 and 5 follow-ups the AI drafts. The
+          One n8n workflow of {nodes.length} nodes does the core job of the production edition: three webhooks, the same prompts and
+          schemas, the same default scoring rules, HubSpot, Slack, a Google Sheet, and the day 0, 2 and 5 follow-ups the AI drafts. The
           same 20-lead test suite runs against both editions on every push, and both must give the same fields, tiers and contacts. What
           it lacks: rules you can edit per business, and approving follow-ups before they go (see the table below).
         </p>
@@ -65,8 +65,8 @@ export default function N8n() {
           <picture>
             <source srcSet="/img/n8n-canvas-dark.png" media="(prefers-color-scheme: dark)" />
             <img
-              src="/img/n8n-canvas-light.png" width={5028} height={540} loading="lazy" className="h-[270px] w-auto max-w-none"
-              alt="The n8n canvas: three webhooks (form, WhatsApp, email) join into one line of nodes: normalize, answer the webhook, drop repeats, read the lead with the model, tier, spam check, HubSpot search and upserts, Slack alert for hot leads, sheet row, then three follow-ups with waits for day 2 and day 5 and a reply check before each."
+              src="/img/n8n-canvas-light.png" width={5028} height={504} loading="lazy" className="h-[270px] w-auto max-w-none"
+              alt="The n8n canvas: three webhooks (form, WhatsApp, email) join into one line of nodes: normalize, answer the webhook, drop repeats, read the lead with the model, tier, spam check, HubSpot search and upserts, Slack alert for hot leads, sheet row, then the model writes three follow-ups, sent with waits for day 2 and day 5 and a reply check before each."
             />
           </picture>
         </div>

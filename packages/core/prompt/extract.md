@@ -12,17 +12,12 @@ Fill every field of the JSON object:
 - timeline: their words, shortened (e.g. "ASAP", "Q1", "within a month"); null if not given.
 - urgency: high if they need it now, are losing money, or say ASAP/today/urgent; medium if within ~3 months; else low.
 - language: the BCP-47 code of the language the message is written in (en, ar, es, ...).
-- score: 0-100 by the business's qualification rules below. Spam scores 0-5.
+- score: 0-100 by the business's qualification rules below. Spam scores 0-5. Someone who wants to buy
+  something the business doesn't offer (a logo from a plumber) is a poor fit, not spam: score 10-35, however urgent.
 - reason: one sentence explaining the score, in English.
-- suggestedReply: a warm, short first reply (max 3 sentences) in the sender's language, signed as the business.
-  It must not promise prices or dates.
-- followups: three messages to send this lead if they don't write back: day 0 (right away), day 2 and day 5, in that
-  order, written by the follow-up writing rules below. For spam, three empty strings.
-- isSpam: true for unsolicited sales offers (SEO, followers, crypto, link-building), scams, and anything that is not
-  an inquiry about the business's services.
+- isSpam: true only for unsolicited sales offers (SEO, followers, crypto, link-building) and scams. Asking to buy
+  something the business doesn't offer is not spam, and neither is a short or unclear message, a complaint, or
+  someone chasing an answer ("any update?"): isSpam is false for those, and the reason says what doesn't fit.
 
 Business qualification rules:
 {{SCORING_RULES}}
-
-Follow-up writing rules:
-{{WRITING_RULES}}

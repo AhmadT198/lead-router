@@ -1,11 +1,69 @@
 # Load test results
 
+Two sets: one run on the **real** services (26 Dec 2026), and five runs on stand-ins (20 Dec 2026).
+
+## The real run, 2026-12-26
+
+`pnpm load:real --yes-real` ([real.ts](real.ts)), run `rmy4htsh3`, 14:07 to 14:15 UTC. 1,000 requests in 10 s through the real
+intake, queue and 4 workers (25 leads at a time each) into Gemini 3.5 Flash-Lite on Google Cloud, a free HubSpot account, a
+Slack channel and a new Google Sheet. Everything was then read back from the services.
+
+**Still made up:** the people and their messages. WhatsApp messages were signed and posted to our own intake, not sent through
+WhatsApp. Follow-ups were written by the AI and held, never sent.
+
+| Check | Result |
+|---|---|
+| Requests answered 200 | 1,000 of 1,000 |
+| Messages stored (61 exact re-sends dropped) | 939 of 939 |
+| Leads finished, none failed | 939 |
+| People who are a contact, or were called spam | 822 + 25 = 847 of 847 |
+| **Real requests the AI called spam** | **25: this check failed** (below) |
+| HubSpot: contacts, deals, deals linked to their contact | 822, 822, 822 |
+| HubSpot requests, peak in 10 s, refused | 78, 30 of 100, 0 |
+| Slack alerts for hot leads | 434 for 434, none twice |
+| Sheet rows | 939 for 939, none twice |
+| Dead letters, failed sends | 0, 0 |
+
+| Time | Half within | 95% within | All done (from the first message stored) |
+|---|---|---|---|
+| Accepting a message | 3.6 ms | 18.4 ms | |
+| AI reading one message (the successful try) | 2.7 s | 10.2 s | 45.1 s |
+| One lead, stored to finished | 17.4 s | 36.1 s | |
+| Google Sheet | | | 45.7 s |
+| HubSpot | | | 47.9 s |
+| Slack (about one post a second per channel) | | | 509.2 s |
+
+**AI cost:** about $1.04, from 1,099,728 input and 284,132 output tokens at $0.30 / $2.50 per million. Google's bill was not
+yet available to compare.
+
+**Changed since:** this run read each message and wrote its replies in one AI call. Since 27 Dec the replies are a second, separate
+call for each new lead, so these times and costs describe the earlier version. The 1,000 requests haven't been repeated.
+
+### What went wrong
+
+- **25 real requests were called spam.** All asked for a logo and brand kit, which the demo agency doesn't offer, and the
+  prompt counted "anything that is not an inquiry about the business's services" as spam. Spam gets no contact. The prompt
+  (`extract-v4`) now says a request the business doesn't serve is a poor fit, not spam. The same 25 messages, read again on
+  Gemini's free tier, all came out cold or warm, and two real spam messages were still caught. The 1,000 were not run again.
+  Since then the AI's "spam" also needs signs of a pitch or a scam in the message itself (`packages/core/src/safety.ts`).
+  Run over this run's 939 saved answers (`pnpm check:replay rmy4htsh3`), that check keeps all 25 and marks 1 other lead.
+- **363 AI calls were refused and retried.** Google Cloud's own graph shows 429s, its rate limit. 302 leads needed a second or
+  third try, and they finished last. All 939 were read.
+- **A few sends got no answer:** 10 Slack posts and one 363-row sheet append. Those can't be blindly retried, so the
+  app looks in the channel or the sheet first. The read-back found nothing missing and nothing twice.
+- **The script's own read-back crashed** on a dropped connection to Slack after everything was sent. It now retries, and
+  `--verify <run>` reads a finished run back without sending anything. The results above come from that.
+
+A 20-request trial the same day passed every check.
+
+## The runs on stand-ins, 2026-12-20
+
 Measured on 2026-12-20 with one `pnpm load:all` run ([all.sh](all.sh)) on one development machine (Linux, Docker),
 14:02–14:11 UTC, on the version where the model also drafts the follow-ups and each lead reads its board's rules. The
 worker-kill run failed in that set and was repeated after a fix, at about 14:25 UTC (see "A bug these tests found").
 Each run writes its numbers to `load/out/<run>/result.json`.
 
-## Setup
+### Setup
 
 - **Intake:** the Next.js app, a production build, one process on the host. Traffic comes from k6 (`grafana/k6:1.5.0`), which replays pre-generated requests at a constant rate ([k6/replay.js](k6/replay.js)).
 - **Workers:** containers built from [deploy/docker/worker.Dockerfile](../deploy/docker/worker.Dockerfile), scaled with Compose. Each runs 10 jobs at once.
@@ -99,7 +157,7 @@ An earlier burst run, before the measured set above, failed: 2 of 925 leads ende
 
 ## Not covered here
 
-- **Real HubSpot and a real model.** Their latency and error behaviour may differ from the mocks.
+- **A worker crash on the real services.** The kill was only tested on the mocks.
 - **Bigger setups.** No runs with more than 4 workers or above 100 requests/s.
 - **More than one web process,** or the QStash backend under load.
 - **Tracing under load:** it was off during these runs.

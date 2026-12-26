@@ -15,6 +15,8 @@ const { values: a } = parseArgs({
   options: {
     run: { type: "string" }, people: { type: "string", default: "847" }, resends: { type: "string", default: "61" },
     cross: { type: "string", default: "92" }, out: { type: "string", default: "load/out" }, seed: { type: "string", default: "7" },
+    // For a run against the real HubSpot: people no earlier run used, at addresses it accepts (it refuses .example).
+    real: { type: "boolean", default: false },
   },
 });
 const run = a.run ?? `l${Date.now().toString(36)}`;
@@ -43,17 +45,18 @@ function request(channel: Channel, from: { name: string; email?: string; phone?:
   return { id: m.externalId, path: `/api/intake/${channel}`, headers, body: raw, kind };
 }
 
+const area = a.real ? 210 + (Math.floor(Date.now() / 60_000) % 78) * 10 : 200; // ten area codes per run
 const persons = Array.from({ length: people }, (_, i) => {
   const name = `${FIRST[i % FIRST.length]} ${LAST[Math.floor(i / FIRST.length) % LAST.length]}`;
   const slug = `p${String(i).padStart(4, "0")}`;
   // Fictional North American numbers: area code, then 555-01NN (possible, never assigned).
-  const phone = `+1${200 + Math.floor(i / 100)}55501${String(i % 100).padStart(2, "0")}`;
+  const phone = `+1${area + Math.floor(i / 100)}55501${String(i % 100).padStart(2, "0")}`;
   const channel: Channel = (["form", "whatsapp", "email"] as const)[i % 3]!;
   // Tiers from the mock model's rules: urgent + budget -> hot, budget -> warm, neither -> cold.
   const need = NEEDS[i % NEEDS.length]!;
   const body = i % 5 === 0 ? `Hi, we urgently need ${need}, budget $${3 + (i % 7)}k, can you start ASAP?`
     : i % 2 === 0 ? `Hello, looking for ${need}. Our budget is about $${2 + (i % 5)}k.` : `Hi, I'd like a quote for ${need}.`;
-  return { name, email: `${slug}@${slug}-studio.example`, phone, channel, body };
+  return { name, email: a.real ? `${slug}@${slug}.${run}.example.com` : `${slug}@${slug}-studio.example`, phone, channel, body };
 });
 
 for (const p of persons) {

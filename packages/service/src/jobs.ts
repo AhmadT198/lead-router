@@ -7,8 +7,18 @@ import { runLead, type RunResult } from "./pipeline";
 export type ProcessLeadResult = RunResult;
 export const processLead = (messageId: string): Promise<ProcessLeadResult> => runLead(messageId);
 
-/** A job that used every attempt: keep it, with the error, for inspection and Replay. */
-export async function deadLetter(job: { name: string; id?: string; data: unknown; attemptsMade: number }, err: Error) {
+/**
+ * A job that used every attempt. When it was the AI that never answered, the lead goes on without it, unread and
+ * marked for a person, so nobody waits on a model. Anything else is kept, with the error, for inspection and Replay.
+ */
+export async function deadLetter(job: { name: string; id?: string; data: unknown; attemptsMade: number }, err: Error): Promise<"continued" | "kept"> {
+  const unread = job.name === "process-lead" ? (job.data as { messageId?: string })?.messageId : undefined;
+  if (unread && (await db().leadStep.count({ where: { lead: { messageId: unread }, step: "extract", state: "failed" } }))) {
+    try {
+      await runLead(unread, { withoutAi: true });
+      return "continued";
+    } catch (e) { err = e as Error; } // something else is down too: keep the job below
+  }
   await db().deadLetter.create({
     data: { jobName: job.name, dedupeId: job.id ?? "", payload: job.data as object, error: String(err.message ?? err).slice(0, 2000), attempts: job.attemptsMade },
   });
@@ -16,6 +26,7 @@ export async function deadLetter(job: { name: string; id?: string; data: unknown
   if (job.name === "process-lead" && messageId) {
     await db().inboundMessage.updateMany({ where: { id: messageId }, data: { status: "failed" } });
   }
+  return "kept";
 }
 
 /**

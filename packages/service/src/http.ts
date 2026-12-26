@@ -1,8 +1,8 @@
 // The intake endpoints as plain Request -> Response functions. The Next routes re-export them; tests call them
 // directly. Each one: check the caller, parse the channel's payload, store + queue (intake.ts), answer fast.
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { parseEmail, parseForm, parseWhatsapp, verifyWhatsapp, type InboundMessage, type WhatsAppWebhook } from "@lr/core";
+import { same as sameSecret } from "./admin-auth";
 import { config, isPublicDeploy } from "./config";
 import { intake, type IntakeContext } from "./intake";
 import { queue } from "./queue";
@@ -23,7 +23,6 @@ async function accept(req: Request, messages: InboundMessage[], sandbox?: string
   return json(200, { ok: true, results });
 }
 
-const sameSecret = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 // ---- WhatsApp Cloud API ----
 /** Meta's one-time subscription check: echo hub.challenge when the verify token matches. */

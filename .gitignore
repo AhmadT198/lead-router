@@ -20,3 +20,7 @@ apps/web/AGENTS.md
 video/work/
 video/out/
 __pycache__/
+
+# personal notes for Claude Code
+.claude/lessons.md
+CLAUDE.local.md

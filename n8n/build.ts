@@ -1,19 +1,20 @@
 // Builds the n8n edition's workflows from the shared sources, so they can't drift from the production edition:
 //   - the matching rules (n8n/code/lib.js, checked against packages/core by suite/test/n8n-lib.test.ts)
-//   - the system prompt (packages/core/prompt/extract.md + the default scoring rules)
-//   - the output schema (generated from the zod LeadExtraction schema)
+//   - the two system prompts (packages/core/prompt/extract.md and drafts.md, with the default rules)
+//   - the output schemas (generated from the zod LeadReply and DraftsReply schemas)
 // Node parameters follow this n8n version's own node definitions (n8n 2.16.1, read from /types/nodes.json).
 //
 //   pnpm n8n:build [--creds .tmp/n8n-creds.json]   -> n8n/lead-router.workflow.json, n8n/error.workflow.json
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { LeadReply, SHEET_COLUMNS, systemPrompt } from "@lr/core";
+import { DraftsReply, draftsPrompt, LeadReply, SHEET_COLUMNS, systemPrompt } from "@lr/core";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const LIB = readFileSync(here("./code/lib.js"), "utf8").replace(/^export /gm, "");
 const SYSTEM = systemPrompt();
 const SCHEMA = JSON.stringify(z.toJSONSchema(LeadReply), null, 2);
+const DRAFTS_SCHEMA = JSON.stringify(z.toJSONSchema(DraftsReply), null, 2);
 
 // Credentials are made by n8n/setup.ts; their ids are local to one n8n install. Without the file, names only.
 const credsFile = process.argv.includes("--creds") ? process.argv[process.argv.indexOf("--creds") + 1]! : here("../.tmp/n8n-creds.json");
@@ -22,14 +23,16 @@ const cred = (key: string, name: string) => creds[key] ?? { id: key, name };
 const HUBSPOT = { httpHeaderAuth: cred("hubspot", "HubSpot private app token") };
 const SLACK = { httpHeaderAuth: cred("slack", "Slack bot token") };
 
-type Node = { id: string; name: string; type: string; typeVersion: number; position: [number, number]; parameters: Record<string, unknown>; credentials?: Record<string, unknown>; webhookId?: string; alwaysOutputData?: boolean };
+type Node = { id: string; name: string; type: string; typeVersion: number; position: [number, number]; parameters: Record<string, unknown>; credentials?: Record<string, unknown>; webhookId?: string; alwaysOutputData?: boolean; onError?: string; retryOnFail?: boolean; maxTries?: number; waitBetweenTries?: number };
 const nodes: Node[] = [];
 const connections: Record<string, { main?: { node: string; type: string; index: number }[][]; [k: string]: unknown }> = {};
 let n = 0;
 const uuid = (i: number) => `5e1d0000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 
 function add(name: string, type: string, typeVersion: number, position: [number, number], parameters: Record<string, unknown>, extra: Partial<Node> = {}): string {
-  nodes.push({ id: uuid(++n), name, type, typeVersion, position, parameters, ...extra });
+  // n8n draws the two LLM boxes wider than the rest, so everything after each one moves right to keep labels apart.
+  const x = position[0] + (position[0] >= 1320 ? 80 : 0) + (position[0] >= 4400 ? 80 : 0);
+  nodes.push({ id: uuid(++n), name, type, typeVersion, position: [x, position[1]], parameters, ...extra });
   return name;
 }
 function link(from: string, to: string, output = 0) {
@@ -85,7 +88,7 @@ const item = $input.first();
 const raw = item.binary && item.binary.data ? (await this.helpers.getBinaryDataBuffer(0, "data")).toString("utf8") : JSON.stringify(item.json.body);
 const sent = item.json.headers["x-hub-signature-256"] || "";
 const want = "sha256=" + crypto.createHmac("sha256", ${env("LR_WHATSAPP_APP_SECRET")}).update(raw).digest("hex");
-if (sent.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(want))) return [{ json: { ok: false, status: 401 } }];
+if (Buffer.byteLength(sent) !== want.length || !crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(want))) return [{ json: { ok: false, status: 401 } }];
 const out = [];
 for (const e of item.json.body.entry || []) for (const c of e.changes || []) {
   const v = c.value || {};
@@ -123,7 +126,7 @@ link(valid, seen);
 const chain = add("Read the lead (LLM)", "@n8n/n8n-nodes-langchain.chainLlm", 1.9, [1100, 200], {
   promptType: "define", text: "={{ $json.userPrompt }}", hasOutputParser: true,
   messages: { messageValues: [{ type: "SystemMessagePromptTemplate", message: SYSTEM }] },
-});
+}, { onError: "continueRegularOutput", retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 }); // still no answer: it goes on unread (next node)
 link(seen, chain);
 linkAi(add("Model", "@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.3, [1040, 420], {
   model: { __rl: true, mode: "id", value: `={{ ${env("LR_LLM_MODEL")} }}` },
@@ -136,7 +139,9 @@ linkAi(add("Lead schema", "@n8n/n8n-nodes-langchain.outputParserStructured", 1.3
 const tier = add("Tier + identity", "n8n-nodes-base.code", 2, [1320, 200], code(`
 const out = [];
 for (const [i, item] of $input.all().entries()) {
-  const x = item.json.output;
+  // The AI's answer is checked against the message before anything acts on it; no answer still makes a lead to read.
+  const { reading: x, review } = item.json.output ? checkReading($("Drop repeats").all()[i].json.msg, item.json.output) : unreadReading($("Drop repeats").all()[i].json.msg);
+  const check = review.map((r) => r.note).join(" ");
   const src = $("Drop repeats").all()[i].json;
   const who = identityOf(src.msg, x);
   const t = tierOf(x);
@@ -147,7 +152,7 @@ for (const [i, item] of $input.all().entries()) {
   if (who.company) filterGroups.push({ filters: [{ propertyName: "lr_company_norm", operator: "EQ", value: who.company }] });
   const domain = companyDomain(who.email);
   if (domain) filterGroups.push({ filters: [{ propertyName: "lr_domain", operator: "EQ", value: domain }] });
-  out.push({ json: { ...src, x, tier: t, who, search: { filterGroups: filterGroups.length ? filterGroups : [{ filters: [{ propertyName: "lr_key", operator: "EQ", value: "-" }] }],
+  out.push({ json: { ...src, x, tier: t, check, who, search: { filterGroups: filterGroups.length ? filterGroups : [{ filters: [{ propertyName: "lr_key", operator: "EQ", value: "-" }] }],
     properties: ["lr_key", "lr_email", "lr_phone_e164", "lr_name_norm", "lr_company_norm", "lr_domain", "firstname", "company"], limit: 100 } } });
 }
 return out;`));
@@ -191,7 +196,7 @@ return [{ json: { ...t, key, isNew: !c, merged: !!c, mergedBy: m ? m.by : null,
   dealUpsert: { inputs: [{ id: key, idProperty: "lr_contact_key", properties: {
     dealname: ((t.who.displayCompany || t.who.displayName || key) + " – " + t.x.need).slice(0, 200),
     ...money, ...stage, lr_tier: t.tier, lr_score: String(t.x.score),
-    description: (t.x.need + (b && !fits ? " Stated budget: " + b.amount + " " + b.currency + "." : "")).trim() } }] } } }];`));
+    description: (t.x.need + (b && !fits ? " Stated budget: " + b.amount + " " + b.currency + "." : "") + (t.check ? " [Check: " + t.check + "]" : "")).trim() } }] } } }];`));
 link(search, match);
 
 const upC = add("Upsert contact", "n8n-nodes-base.httpRequest", 4.4, [2200, 300],
@@ -203,11 +208,11 @@ const assoc = add("Link deal to contact", "n8n-nodes-base.httpRequest", 4.4, [26
 link(match, upC); link(upC, upD); link(upD, assoc);
 
 // ---------- 5. Hot lead -> Slack ----------
-const hot = add("Hot?", "n8n-nodes-base.if", 2.3, [2860, 300], ifTrue(`={{ $("Match or new contact").first().json.tier === "hot" }}`));
+const hot = add("Hot?", "n8n-nodes-base.if", 2.3, [2860, 300], ifTrue(`={{ $("Match or new contact").first().json.tier === "hot" || !!$("Match or new contact").first().json.check }}`));
 link(assoc, hot);
-const slack = add("Slack alert", "n8n-nodes-base.httpRequest", 4.4, [3080, 220],
+const slack = add("Slack alert", "n8n-nodes-base.httpRequest", 4.4, [3080, 40],
   http("POST", `={{ ${env("LR_SLACK_BASE_URL")} }}/chat.postMessage`, `={{ JSON.stringify((() => { const t = $("Match or new contact").first().json; const b = t.x.budget;
-  return { channel: $env.LR_SLACK_CHANNEL, text: "Hot lead · " + t.x.score + ": " + (t.who.displayName || t.key) + (t.who.displayCompany ? " (" + t.who.displayCompany + ")" : "") + " – " + t.x.need + (b ? (/[.!?]$/.test(t.x.need) ? "" : ".") + " Budget " + b.amount + " " + b.currency + "." : ""),
+  return { channel: $env.LR_SLACK_CHANNEL, text: ((t.check && t.x.score < 75 ? "Check this lead" : "Hot lead · " + t.x.score) + ": " + (t.who.displayName || t.key) + (t.who.displayCompany ? " (" + t.who.displayCompany + ")" : "") + " – " + t.x.need + (b ? (/[.!?]$/.test(t.x.need) ? "" : ".") + " Budget " + b.amount + " " + b.currency + "." : "") + (t.check ? "\\nCheck: " + t.check : "")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
     metadata: { event_type: "lr_hot_lead", event_payload: { leadId: t.leadId, contactKey: t.key } } }; })()) }}`, "slack"), { credentials: SLACK });
 link(hot, slack, 0);
 
@@ -219,18 +224,35 @@ const m = $("Match or new contact").isExecuted ? $("Match or new contact").first
 const x = t.x, b = x.budget;
 const r = { leadId: t.leadId, receivedAt: t.msg.receivedAt, channel: t.msg.channel, contactKey: m ? m.key : "", merged: m ? m.merged : false, mergedBy: (m && m.mergedBy) || "",
   name: x.name || "", company: x.company || "", need: x.need, budgetAmount: b ? b.amount : "", budgetCurrency: b ? b.currency : "", timeline: x.timeline || "",
-  urgency: x.urgency, language: x.language, score: x.score, tier: t.tier, reason: x.reason };
-return [{ json: { values: [COLUMNS.map((c) => r[c])], isNew: !!(m && m.isNew), m } }];`));
+  urgency: x.urgency, language: x.language, score: x.score, tier: t.tier, reason: x.reason + (t.check ? " [Check: " + t.check + "]" : "") };
+return [{ json: { values: [COLUMNS.map((c) => r[c])], isNew: !!(m && m.isNew && !m.check), m } }];`));
 link(spam, row, 0); link(hot, row, 1); link(slack, row);
 const append = add("Append to sheet", "n8n-nodes-base.httpRequest", 4.4, [3520, 200],
   http("POST", `={{ ${env("LR_SHEETS_BASE_URL")} }}/v4/spreadsheets/{{ $env.LR_SHEET_ID }}/values/Leads!A1:append?valueInputOption=RAW`, `={{ JSON.stringify({ values: $json.values }) }}`));
 link(row, append);
 
-// ---------- 7. Follow-ups for new contacts: day 0, 2, 5; stop as soon as they write again ----------
+// ---------- 7. Follow-ups for new contacts (never automatic for a lead someone has to check): day 0, 2, 5; stop as soon as they write again ----------
 const isNew = add("New contact?", "n8n-nodes-base.if", 2.3, [3740, 200], ifTrue(`={{ $("Sheet row").first().json.isNew }}`));
 link(append, isNew);
+// A second, separate AI call writes the three replies: only for a new contact, from the checked facts, not the message.
+// If it fails, the run goes on and each follow-up uses its built-in text.
+const facts = add("Facts for the replies", "n8n-nodes-base.code", 2, [3960, 200], code(`
+const m = $("Sheet row").first().json.m;
+return [{ json: { facts: factsPrompt(m.who.displayName, m.x) } }];`));
+link(isNew, facts);
+const writer = add("Write the replies (LLM)", "@n8n/n8n-nodes-langchain.chainLlm", 1.9, [4180, 200], {
+  promptType: "define", text: "={{ $json.facts }}", hasOutputParser: true,
+  messages: { messageValues: [{ type: "SystemMessagePromptTemplate", message: draftsPrompt() }] },
+}, { onError: "continueRegularOutput", retryOnFail: true, maxTries: 2, waitBetweenTries: 2000 });
+link(facts, writer);
+linkAi(add("Reply model", "@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.3, [4120, 420], {
+  model: { __rl: true, mode: "id", value: `={{ ${env("LR_LLM_MODEL")} }}` },
+  responsesApiEnabled: false,
+  options: { temperature: 0, timeout: 10000, maxRetries: 1 },
+}, { credentials: { openAiApi: cred("llm", "LLM (OpenAI-compatible)") } }), writer, "ai_languageModel");
+linkAi(add("Replies schema", "@n8n/n8n-nodes-langchain.outputParserStructured", 1.3, [4260, 420], { schemaType: "manual", inputSchema: DRAFTS_SCHEMA }), writer, "ai_outputParser");
 const unit = `Number(${env("LR_FOLLOWUP_UNIT_SECONDS")})`;
-let prev = isNew, prevOut = 0, x = 3960;
+let prev = writer, prevOut = 0, x = 4480;
 for (const k of [1, 2, 3]) {
   if (k > 1) {
     const wait = add(`Wait (day ${[0, 2, 5][k - 1]})`, "n8n-nodes-base.wait", 1.1, [x, 200], { resume: "timeInterval", amount: `={{ ${[0, 2, 3][k - 1]} * ${unit} }}`, unit: "seconds" }, { webhookId: uuid(200 + k) });
@@ -244,7 +266,8 @@ for (const k of [1, 2, 3]) {
   }
   const build = add(`Follow-up ${k}`, "n8n-nodes-base.code", 2, [x, 200], code(`
 const m = $("Sheet row").first().json.m;
-const text = followupText(${k}, { displayName: m.who.displayName, need: m.x.need, suggestedReply: m.x.suggestedReply, followups: m.x.followups });
+const wrote = $("Write the replies (LLM)").first().json.output;
+const text = followupText(${k}, { displayName: m.who.displayName, followups: wrote && wrote.messages });
 const base = $env.LR_FOLLOWUP_BASE_URL;
 // Reply on the channel they used: WhatsApp to their number, otherwise email.
 if (m.msg.channel === "whatsapp" && m.who.phone) return [{ json: { url: base + "/whatsapp/v21.0/" + ($env.LR_WHATSAPP_PHONE_NUMBER_ID || "0") + "/messages",

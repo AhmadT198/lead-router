@@ -43,17 +43,19 @@ export const LeadExtraction = z.object({
   language: z.string().min(2).max(10).describe("BCP-47 code of the message's language, e.g. en, ar, es"),
   score: z.number().int().min(0).max(100).describe("Fit and intent, 0-100, by the business's rules"),
   reason: z.string().max(300).describe("One sentence: why this score"),
-  suggestedReply: z.string().max(600).describe("A short first reply in the sender's language"),
-  isSpam: z.boolean().describe("True for unsolicited offers, scams, or messages that are not an inquiry"),
-  followups: z.array(z.string().max(600)).length(3).optional().describe("Follow-ups for day 0, day 2 and day 5, in order"),
+  /** The day-0 reply of older stored readings; since extract-v5 the replies come from their own call (DraftsReply). */
+  suggestedReply: z.string().max(600).optional(),
+  isSpam: z.boolean().describe("True only for unsolicited sales offers and scams; false for any real person, even if the business cannot help"),
+  /** The three replies, added after the writer's call. */
+  followups: z.array(z.string().max(600)).length(3).optional(),
 });
 export type LeadExtraction = z.infer<typeof LeadExtraction>;
 
-/**
- * What the model is asked for: the lead plus its three follow-up drafts (day 0, 2, 5), written by the business's
- * writing rules. Stored and fixture extractions may lack the drafts (LeadExtraction keeps them optional), and then
- * followupText falls back to the built-in texts.
- */
-export const Drafts = z.array(z.string().max(600)).length(3).describe("Follow-ups for day 0, day 2 and day 5, in order");
-export const LeadReply = LeadExtraction.extend({ followups: Drafts });
+/** What the reading call must return: the lead, without any replies. */
+export const LeadReply = LeadExtraction.omit({ suggestedReply: true, followups: true });
 export type LeadReply = z.infer<typeof LeadReply>;
+
+/** What the writing call must return: three replies, none of them empty. */
+export const Drafts = z.array(z.string().trim().min(1).max(600)).length(3).describe("Messages for day 0, day 2 and day 5, in order");
+export const DraftsReply = z.object({ messages: Drafts });
+export type DraftsReply = z.infer<typeof DraftsReply>;
