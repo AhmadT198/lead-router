@@ -21,7 +21,8 @@ const noQueue: Queue = { enqueue: async () => undefined };
 beforeAll(async () => {
   sdk.start();
   setDeps({ llm: { extract: async () => ({ value: hot, model: "test:fixed" }) } });
-  await syncCrmBatch(); // send any CRM rows other tests left queued, so the batch below holds only ours
+  while (await syncCrmBatch()); // send any CRM rows other tests left queued, so the batch below holds only ours
+  spans.reset(); // and forget the spans that made
 });
 afterAll(async () => {
   await db().contact.deleteMany({ where: { sandboxId: sandbox } });
