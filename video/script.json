@@ -15,7 +15,7 @@
     {
       "id": "r_read",
       "station": 0,
-      "say": "First, the AI reads the message and scores it ninety. That's a hot lead."
+      "say": "First, the AI reads the message and scores it out of a hundred. This one is a hot lead."
     },
     {
       "id": "r_match",

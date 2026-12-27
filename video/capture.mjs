@@ -204,7 +204,7 @@ async function main() {
     const start = now();
     log("hook", { name: "hot", box: await box(lead.getByText(/Hot lead/).first()) });
     await sleep(600);
-    await smoothScroll(followups, 900, 160);
+    await smoothScroll(lead, 700, 80); // the whole card, its coloured bar included
     const approve = lead.getByRole("button", { name: "Approve Demo user 1's day 0 message" });
     await moveTo(approve, { click: false });
     // click on the line's end ("I approve the first one")
@@ -220,12 +220,13 @@ async function main() {
     await page.getByText(/Two days later:/).waitFor();
     await sleep(700);
     await moveTo(steps.getByRole("button", { name: "Reply as Demo user 1" }));
-    // straight back to the follow-ups: the reply's own route run isn't this scene's subject
-    await smoothScroll(followups, 900, 160);
+    // straight back to the card: the reply's own route run isn't this scene's subject
+    await smoothScroll(lead, 900, 60);
     await moveTo(followups.locator("[data-decided] > summary")); // decided messages sit in a closed dropdown
     await page.mouse.move(W - 120, H - 140, { steps: 12 });
     await followups.locator('[data-day="5"]').getByText("Cancelled: lead replied").waitFor({ timeout: 30_000 });
-    await sleep(500);
+    await smoothScroll(lead, 500, 60); // the page above may have grown while the reply ran: bar and name back in view
+    await sleep(1200);
     await punch(followups.locator('[data-day="2"]'), { scale: 1.5, hold: 2600 });
   }, 0.9, true, async () => {
     // the reply runs the route too: let it finish off screen, so the next scene never opens on a half-lit route
@@ -242,8 +243,8 @@ async function main() {
     await moveTo(page.getByRole("button", { name: "Submit the demo form" }));
     // the card says it in this note about the form message
     const joined = lead.getByText(/web form message .* joined this card/);
-    await smoothScroll(lead, 1000, 80); // to the card at once: the merge lands on screen while the line is still playing
-    await joined.waitFor({ timeout: 30_000 });
+    await joined.waitFor({ state: "attached", timeout: 30_000 }); // the route lights Match while the line says so
+    await smoothScroll(lead, 1000, 60); // then the card, once the route above has stopped growing
     log("hook", { name: "merged", box: await box(joined) });
     await page.mouse.move(W - 120, H - 140, { steps: 15 });
     await sleep(500);

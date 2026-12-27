@@ -265,8 +265,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
             approval={approval} approveName={toApprove?.c.name ?? null} onApprove={() => toApprove?.f && decide(toApprove.c, toApprove.f, "approve")}
             dueDay={dueNow ? ([0, 2, 5][dueNow.n - 1] ?? null) : null} onApproveDue={() => focus && dueNow && decide(focus, dueNow, "approve")}
             replyName={replyTo?.name ?? null}
-            waiting={!!focus && !focus.repliedAt && focus.followups.some((f) => f.state === "scheduled")}
-            stoppedByReply={!!focus?.repliedAt && focus.followups.some((f) => f.state !== "sent")} busy={busy} nextDay={nextUp} onSkip={() => skip()} onSkipNext={() => nextUp !== null && replyTo && skip({ next: nextUp, contactId: replyTo.id })} onReply={() => replyTo && reply(replyTo)} onReset={reset} />
+            stoppedByReply={!!focus && hasReplied(focus) && focus.followups.some((f) => f.state !== "sent")} busy={busy} nextDay={nextUp} onSkip={() => skip()} onSkipNext={() => nextUp !== null && replyTo && skip({ next: nextUp, contactId: replyTo.id })} onReply={() => replyTo && reply(replyTo)} onReset={reset} />
         </div>
         <div className="wrap mt-4 grid gap-x-12 sm:mt-6 gap-y-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
           <div>

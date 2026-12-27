@@ -87,10 +87,17 @@ test("the demo script", async ({ page }) => {
   await expect(steps.locator("li[aria-current=step]")).toContainText("Reply as Demo user 1");
   await expect(steps.getByRole("button", { name: "Skip ahead to day 5" })).toBeVisible(); // replying now isn't forced
   await expect(lead.getByRole("button", { name: "Reply as Demo user 1" })).toBeVisible();
+  // from the click on, the tracker must never claim there was nothing to stop: day 5 hadn't gone out
+  await page.evaluate(() => {
+    const w = window as unknown as { wrong: boolean };
+    w.wrong = false;
+    new MutationObserver(() => { w.wrong ||= document.body.innerText.includes("had gone out before the reply"); }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await steps.getByRole("button", { name: "Reply as Demo user 1" }).click();
   await expect(page.getByText("Demo user 1 replied by WhatsApp.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reply as Demo user 1" })).toHaveCount(0, { timeout: 1_000 }); // gone at once, on the card and in the tracker: one reply is enough
   await expect(lead.getByText("They replied, so the ones not sent yet won't be.")).toBeVisible({ timeout: 20_000 }); // the dropdown stays open through the board's updates
+  expect(await page.evaluate(() => (window as unknown as { wrong: boolean }).wrong)).toBe(false);
   await expect(followups.locator("[data-decided] > summary")).toContainText("2 sent, 1 cancelled");
   await expect(update.locator("p").first()).toHaveText("Last update: Replied just now", { timeout: 20_000 }); // on the board's clock, not "2 days ago"
   await expect(update.locator("[data-said]")).toHaveText(/.+[.?]$/); // what they said
