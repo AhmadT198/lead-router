@@ -1,7 +1,7 @@
 // The public deploy's guards (DEPLOY_ENV=public, the same switch Vercel's VERCEL_ENV flips):
 //   - a new visitor passes Turnstile once (Cloudflare's published test keys: one always passes, one always fails);
 //     a hand-made cookie for a board that was never made counts as a new visitor
-//   - per-network hourly limits, free text apart from samples
+//   - per-network hourly limits; 3 leads of the visitor's own a day, 10 per network
 //   - free text is refused once the day's model budget is spent; samples (recorded answers) still work
 //   - OUTBOUND=record: a lead reaches no outside service; the CRM is the CrmMirror table
 //   - the follow-up allowlist, the nightly cleanup, the form intake's token, QStash demo boards queue no follow-ups
@@ -14,7 +14,7 @@ import {
   cleanupGet, cleanupSandboxes, closeDeps, closeQueue, clearSandbox, defaultTenant, demoReplyPost, demoResetPost, demoSendPost, demoSkipPost, demoStateGet, formPost, getDeps, intake,
   config, resetConfig, runLead, SANDBOX_COOKIE, sendFollowup, setDeps,
 } from "../src";
-import { LIMITS, LimitedError, spendLlmCall } from "../src/limits";
+import { LIMITS, LimitedError, networkKey, OWN_PER_NETWORK, OWN_PER_VISITOR, ownLeft, reserveOwn, spendLlmCall } from "../src/limits";
 import { recordingFor } from "../src/recorded";
 import { allowlisted, NotAllowed } from "../src/standins";
 
@@ -160,19 +160,44 @@ describe("a new visitor on the public demo", () => {
 });
 
 describe("limits per network", () => {
-  it(`allows ${LIMITS["free-text"]} messages of the visitor's own an hour, then 429 while samples still go`, async () => {
+  const own = (o: { cookie: string; ip: string }, text: string, id?: string) => send({ phone: "+1 555 0100 900", text, ...(id && { submissionId: id }) }, o);
+  const leftFor = async (o: { cookie: string; ip: string }) => (await (await demoStateGet(new Request(`${BASE}/state`, { headers: { "x-real-ip": o.ip, cookie: `${SANDBOX_COOKIE}=${o.cookie}` } }))).json()) as { ownLeft: number; freeText: boolean; freeTextCode: string | null };
+
+  it(`a visitor sends ${OWN_PER_VISITOR} leads of their own a day; samples still go, and Start over doesn't give more`, async () => {
     const ip = freshIp();
-    const first = await send({ presetId: "D01", turnstile: TOKEN }, { ip });
-    const cookie = cookieOf(first)!;
-    for (let i = 0; i < LIMITS["free-text"]; i++) {
-      const r = await send({ phone: "+1 555 0100 900", text: `Hello number ${i}, we need a website.` }, { cookie, ip });
-      expect(r.status, `free text ${i}`).toBe(200);
+    const o = { ip, cookie: cookieOf(await send({ presetId: "D01", turnstile: TOKEN }, { ip }))! };
+    expect((await leftFor(o)).ownLeft).toBe(OWN_PER_VISITOR); // a sample takes none
+    expect((await send({ text: "No phone number." }, o)).status).toBe(400); // refused: takes none
+    const last = crypto.randomUUID();
+    for (let i = 1; i <= OWN_PER_VISITOR; i++) {
+      expect((await own(o, `Hello number ${i}, we need a website.`, i === OWN_PER_VISITOR ? last : undefined)).status, `own lead ${i}`).toBe(200);
+      expect((await leftFor(o)).ownLeft).toBe(OWN_PER_VISITOR - i);
     }
-    const over = await send({ phone: "+1 555 0100 900", text: "One more, please." }, { cookie, ip });
+    const over = await own(o, "One more, please.");
     expect(over.status).toBe(429);
     expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
-    expect(((await over.json()) as { error: string }).error).toMatch(/messages of your own/);
-    expect((await send({ presetId: "D04" }, { cookie, ip })).status).toBe(200);
+    expect(((await over.json()) as { error: string }).error).toMatch(/your 3 own leads for today/);
+    expect(await leftFor(o)).toMatchObject({ ownLeft: 0, freeText: false, freeTextCode: "used-up" });
+    const again = await own(o, `Hello number ${OWN_PER_VISITOR}, we need a website.`, last); // "Deliver it again": the same lead
+    expect((await again.json()) as object).toMatchObject({ ok: true, result: { status: "duplicate" } });
+    expect((await send({ presetId: "D04" }, o)).status).toBe(200);
+
+    const reset = await demoResetPost(new Request(`${BASE}/reset`, { method: "POST", body: "{}", headers: { "content-type": "application/json", "x-real-ip": ip, cookie: `${SANDBOX_COOKIE}=${o.cookie}` } }));
+    const fresh = { ip, cookie: cookieOf(reset)! };
+    expect(fresh.cookie).not.toBe(o.cookie);
+    expect((await own(fresh, "After starting over.")).status).toBe(429);
+  });
+
+  it(`one network sends ${OWN_PER_NETWORK} own leads a day over all its boards, and two at once can't share the last one`, async () => {
+    const redis = getDeps().redis;
+    const net = networkKey(freshIp());
+    for (let i = 0; i < OWN_PER_NETWORK - 1; i++) await reserveOwn(redis, `${net}-board-${i}`, net);
+    const both = await Promise.allSettled([reserveOwn(redis, `${net}-x`, net), reserveOwn(redis, `${net}-y`, net)]);
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await ownLeft(redis, `${net}-new`, net)).toMatchObject({ left: 0, why: expect.stringMatching(/Your network has used today's 10/) });
+    await (both.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<() => Promise<void>>).value(); // given back
+    expect((await ownLeft(redis, `${net}-new`, net)).left).toBe(1);
+    expect((await ownLeft(redis, `${net}-new`, net, new Date(Date.now() + 86_400_000))).left).toBe(OWN_PER_VISITOR); // a new day
   });
 
   it(`stops one network after ${LIMITS.network} actions an hour`, async () => {

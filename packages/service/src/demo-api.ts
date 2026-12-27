@@ -8,7 +8,7 @@
 //   - POSTs must be JSON, so a cross-site form can't send them without a CORS preflight, and the cookie is SameSite=Lax.
 //   - On a public deploy (Vercel, or DEPLOY_ENV=public) a new visitor passes Cloudflare Turnstile once, before a
 //     sandbox row exists. A cookie only counts there if its sandbox row exists, so a hand-made cookie can't skip the
-//     check. Every POST counts against per-network hourly limits, samples and free text separately, and free text is
+//     check. Every POST counts against per-network hourly limits; a visitor sends 3 leads of their own a day; and free text is
 //     refused once the day's model budget is spent. Locally, in CI and on kind none of this applies.
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -23,7 +23,7 @@ import { getDeps } from "./deps";
 import { approveAllWaiting, decideFollowup } from "./followups";
 import { boardRules, RuleList, type BoardRules } from "./rules";
 import { recordingFor } from "./recorded";
-import { budgetLeft, clientIp, hit, humanCheck, humanCheckOn, LimitedError, LimitsDownError, networkKey } from "./limits";
+import { budgetLeft, carryOwn, clientIp, hit, humanCheck, humanCheckOn, LimitedError, LimitsDownError, networkKey, ownLeft, reserveOwn } from "./limits";
 import { intake, type IntakeResult } from "./intake";
 import { releaseSpam } from "./pipeline";
 import { queue } from "./queue";
@@ -75,7 +75,7 @@ async function withSandbox(req: Request, fn: (sandboxId: string, body: Body, net
     // An existing board needs no check for samples, skipping or replying: only a message of your own does, and
     // demoSendPost asks for it there. (Verifying on every POST made a sample wait on Cloudflare, up to 5 s.)
     if (existing) return await fn(existing, body, net);
-    if (!o.create) return json(200, await emptyState());
+    if (!o.create) return json(200, await emptyState(net));
     const id = newSandboxId();
     if (humanCheckOn()) {
       const human = await humanCheck(body?.turnstile, ip);
@@ -158,19 +158,36 @@ async function budget() {
   return budgetCache.v;
 }
 
+// The visitor's own leads left today, for the page. Cached like the budget above; a send clears it, and sending checks afresh.
+const ownCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof ownLeft>> }>();
+const ownCacheKey = (sandboxId: string | null, net: string) => `${sandboxId ?? ""}|${net}`;
+async function ownForPage(sandboxId: string | null, net: string) {
+  const key = ownCacheKey(sandboxId, net);
+  const had = ownCache.get(key);
+  if (had && Date.now() - had.at < 30_000) return had.v;
+  try {
+    const v = await ownLeft(getDeps().redis, sandboxId, net);
+    if (ownCache.size > 1000) ownCache.clear();
+    ownCache.set(key, { at: Date.now(), v });
+    return v;
+  } catch { return null; } // the page just doesn't show the count
+}
+
 /** What the page needs besides the board: modes, whether a bot check is due, whether free text is open. */
-async function meta(sandboxId: string | null) {
+async function meta(sandboxId: string | null, net: string) {
+  const own = publicDeploy() ? await ownForPage(sandboxId, net) : null;
   const b = await budget();
   const block = await freeTextBlock(sandboxId);
   return {
     ok: true, aiMode: config().AI_MODE, mocked: mockedServices(), recordOnly: config().OUTBOUND === "record", unitSeconds: unitSeconds(),
     hasBoard: !!sandboxId, needsHumanCheck: humanCheckOn() && !(sandboxId && (await humanPassed(sandboxId))),
     budget: b && { left: b.left, limit: b.limit, resetsInS: b.resetsInS },
-    freeText: !block, freeTextWhy: block?.error ?? "", freeTextCode: block?.code ?? null,
+    ownLeft: own?.left ?? null,
+    freeText: !block && own?.left !== 0, freeTextWhy: block?.error ?? own?.why ?? "", freeTextCode: block?.code ?? (own?.left === 0 ? "used-up" : null),
   };
 }
-async function emptyState() {
-  return { ...(await meta(null)), now: new Date().toISOString(), offsetMs: 0, inFlight: 0, rules: rulesView({ ...(await boardRules("")), sendMode: "approval" }), contacts: [], filtered: [], pending: [] };
+async function emptyState(net: string) {
+  return { ...(await meta(null, net)), now: new Date().toISOString(), offsetMs: 0, inFlight: 0, rules: rulesView({ ...(await boardRules("")), sendMode: "approval" }), contacts: [], filtered: [], pending: [] };
 }
 
 /** The rules as the page shows them, with the defaults so "Reset to default" needs no second request. */
@@ -178,9 +195,9 @@ function rulesView(r: BoardRules) {
   return { ...r, sendMode: r.sendMode, defaults: { scoring: [...DEFAULT_SCORING_RULE_LIST], writing: [...DEFAULT_WRITING_RULES] }, limits: { rules: RULES_MAX, chars: RULE_MAX_CHARS } };
 }
 
-export const demoStateGet = (req: Request) => withSandbox(req, async (sb) => json(200, await demoState(sb)), { create: false });
+export const demoStateGet = (req: Request) => withSandbox(req, async (sb, _body, net) => json(200, await demoState(sb, net)), { create: false });
 
-export async function demoState(sandboxId: string) {
+export async function demoState(sandboxId: string, net = "unknown") {
   if (!sandboxId) throw new Error("demo state needs a sandbox");
   const off = await offsetMs(sandboxId);
   const rules = await boardRules(sandboxId);
@@ -225,7 +242,7 @@ export async function demoState(sandboxId: string) {
   const inFlight = all.filter((m) => m.status === "queued" || m.status === "processing").length;
 
   return {
-    ...(await meta(sandboxId)), now: new Date(Date.now() + off).toISOString(), offsetMs: off, inFlight, rules: rulesView(rules),
+    ...(await meta(sandboxId, net)), now: new Date(Date.now() + off).toISOString(), offsetMs: off, inFlight, rules: rulesView(rules),
     contacts: contacts
       .map((c) => ({
         id: c.id, name: c.name, company: c.company, email: c.emailNorm, phone: c.phoneE164,
@@ -263,7 +280,8 @@ export const demoSendPost = (req: Request) => withSandbox(req, async (sb, body, 
   const rules = await boardRules(sb);
   const ownRules = !(rules.scoringDefault && rules.writingDefault);
   const sample = !!b.data.presetId;
-  if (publicDeploy()) await hit(getDeps().redis, sample && !ownRules ? "samples" : "free-text", net);
+  const live = !sample || ownRules; // calls the live AI, so it counts as one of the visitor's own leads for the day
+  if (publicDeploy() && !live) await hit(getDeps().redis, "samples", net);
   // A message of your own goes to the live model: refuse it up front when that can't happen (stand-in only, no model,
   // no budget left, bot check not passed), rather than accept it and fail in the pipeline. Its fields are checked
   // first, so a missing phone number is named before anything else.
@@ -292,7 +310,18 @@ export const demoSendPost = (req: Request) => withSandbox(req, async (sb, body, 
     const block = await freeTextBlock(sb);
     if (block) return json(block.code === "budget" ? 429 : 403, { ok: false, ...block, error: ownRulesBlocked(block.code, block.error), ownRules: true });
   }
-  const r = await demoSend(sb, b.data);
+  // Last, so a refused message doesn't use one up. A lead delivered again is the same lead: it takes none.
+  let release: (() => Promise<void>) | null = null;
+  if (publicDeploy() && live && !(await db().inboundMessage.findFirst({ where: { sandboxId: sb, externalId: { endsWith: b.data.submissionId } }, select: { id: true } }))) {
+    try { release = await reserveOwn(getDeps().redis, sb, net); } catch (e) {
+      if (!(e instanceof LimitedError)) throw e;
+      const error = sample ? e.message.replace("The sample leads still work.", "Reset the rules to default to use the recorded samples.") : e.message;
+      return json(429, { ok: false, error, code: "used-up", retryAfterS: e.retryAfterS, ...(sample && { ownRules: true }) }, { "retry-after": String(e.retryAfterS) });
+    }
+    ownCache.delete(ownCacheKey(sb, net));
+  }
+  const r = await demoSend(sb, b.data).catch(async (e) => { await release?.(); throw e; });
+  if (release && ("error" in r || r.result.status === "duplicate")) await release();
   return "error" in r ? json(400, { ok: false, error: r.error, field: r.field }) : json(200, { ok: true, ...r });
 }, { create: true });
 
@@ -437,6 +466,7 @@ export const demoResetPost = (req: Request) => withSandbox(req, async (sb) => {
   // ...for messages of their own too. Without this the page asked for the check again after "Start over" and stalled
   // the next action while it waited for a fresh token.
   if (passed) await markHuman(id);
+  if (publicDeploy()) await carryOwn(getDeps().redis, sb, id);
   return setCookie(json(200, { ok: true }), req, id);
 }, { create: true });
 

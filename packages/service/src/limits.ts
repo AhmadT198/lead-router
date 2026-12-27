@@ -4,7 +4,7 @@
 import type { RedisLite } from "@lr/adapters";
 import { config, isPublicDeploy } from "./config";
 
-export type Scope = "network" | "new-visitor" | "free-text" | "samples" | "budget";
+export type Scope = "network" | "new-visitor" | "own" | "own-network" | "samples" | "budget";
 export class LimitedError extends Error {
   constructor(readonly scope: Scope, readonly retryAfterS: number) { super(MESSAGES[scope](retryAfterS)); }
 }
@@ -15,13 +15,18 @@ const wait = (s: number) => (s < 90 ? `${s} seconds` : s < 5400 ? `${Math.ceil(s
 const MESSAGES: Record<Scope, (s: number) => string> = {
   network: (s) => `Too many demo actions from your network. You can continue in ${wait(s)}.`,
   "new-visitor": (s) => `Too many new demo boards from your network. Try again in ${wait(s)}.`,
-  "free-text": (s) => `You've sent the most messages of your own allowed in an hour. You can send more in ${wait(s)}, and the sample messages still work.`,
+  own: (s) => `You've sent your ${OWN_PER_VISITOR} own leads for today. You can send more in ${wait(s)}. The sample leads still work.`,
+  "own-network": (s) => `Your network has used today's ${OWN_PER_NETWORK} own leads. You can send more in ${wait(s)}. The sample leads still work.`,
   samples: (s) => `You've sent the most sample messages allowed in an hour. You can send more in ${wait(s)}.`,
   budget: (s) => `Today's AI budget for the demo is used up, so messages of your own are off until it resets in ${wait(s)}. The sample messages still work.`,
 };
 
 /** Per network, per hour. Far above a person trying the demo, low enough to stop a script. */
-export const LIMITS = { network: 60, "new-visitor": 20, "free-text": 10, samples: 30 } as const;
+export const LIMITS = { network: 60, "new-visitor": 20, samples: 30 } as const;
+/** Leads of the visitor's own (each one calls the live AI), per UTC day: a few per visitor, as in Ask Your Data. */
+export const OWN_PER_VISITOR = 3;
+/** Per network, so clearing cookies doesn't give endless leads, while a few people in one office can each try it. */
+export const OWN_PER_NETWORK = 10;
 
 async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -42,6 +47,44 @@ export async function hit(redis: RedisLite, scope: keyof typeof LIMITS, id: stri
     return v;
   });
   if (n > LIMITS[scope]) throw new LimitedError(scope, Math.max(1, Math.ceil(((hour + 1) * 3_600_000 - now) / 1000)));
+}
+
+// ---------- leads of the visitor's own ----------
+/** Redis runs a script as one step, so two leads sent at once can't both take the last one. */
+const RESERVE = `local v = tonumber(redis.call('get', KEYS[1]) or '0')
+local n = tonumber(redis.call('get', KEYS[2]) or '0')
+if v >= tonumber(ARGV[1]) then return 1 end
+if n >= tonumber(ARGV[2]) then return 2 end
+redis.call('incr', KEYS[1]) redis.call('expire', KEYS[1], 172800)
+redis.call('incr', KEYS[2]) redis.call('expire', KEYS[2], 172800)
+return 0`;
+const RELEASE = `for i = 1, 2 do if tonumber(redis.call('get', KEYS[i]) or '0') > 0 then redis.call('decr', KEYS[i]) end end return 1`;
+const ownKeys = (board: string, net: string, now: Date) => {
+  const p = `${config().REDIS_PREFIX}:own:${now.toISOString().slice(0, 10)}`;
+  return [`${p}:visitor:${board}`, `${p}:net:${net}`] as [string, string];
+};
+
+/** Takes one of the day's own leads, or throws LimitedError. The returned function gives that one back. */
+export async function reserveOwn(redis: RedisLite, board: string, net: string, now = new Date()): Promise<() => Promise<void>> {
+  const keys = ownKeys(board, net, now);
+  const refused = Number(await guarded(() => redis.eval(RESERVE, keys, [OWN_PER_VISITOR, OWN_PER_NETWORK])));
+  if (refused) throw new LimitedError(refused === 1 ? "own" : "own-network", untilMidnight(now));
+  return async () => { try { await guarded(() => redis.eval(RELEASE, keys, [])); } catch { /* it stays counted */ } };
+}
+
+/** How many more leads of their own this visitor can send today, and why none when it is 0. */
+export async function ownLeft(redis: RedisLite, board: string | null, net: string, now = new Date()): Promise<{ left: number; why: string }> {
+  const [vk, nk] = ownKeys(board ?? "", net, now);
+  const [v, n] = await guarded(() => Promise.all([board ? redis.get(vk) : null, redis.get(nk)]));
+  const mine = OWN_PER_VISITOR - Number(v ?? 0);
+  const left = Math.max(0, Math.min(mine, OWN_PER_NETWORK - Number(n ?? 0)));
+  return { left, why: left ? "" : new LimitedError(mine <= 0 ? "own" : "own-network", untilMidnight(now)).message };
+}
+
+/** "Start over" makes a new board: the visitor's count goes with them, so it doesn't give three more. */
+export async function carryOwn(redis: RedisLite, from: string, to: string, now = new Date()) {
+  const used = await guarded(() => redis.get(ownKeys(from, "", now)[0]));
+  if (used) await guarded(() => redis.setNx(ownKeys(to, "", now)[0], used, 2 * 86_400_000));
 }
 
 // ---------- the daily model budget (UTC days, the whole app) ----------
