@@ -33,7 +33,7 @@ const QUESTIONS: { id: string; q: string; a: React.ReactNode; proof: string; hre
   },
   {
     id: "faq-chase", q: "Will it keep chasing a lead who already replied?",
-    a: "The AI drafts three follow-ups for day 0, 2 and 5, by your writing rules. On Require approval each waits for you to approve, edit or reject it; on Auto-send it goes out on its day. When the lead writes back, on any channel, the ones not sent yet are stopped, approved or not.",
+    a: "The AI drafts three follow-ups for day 0, 2 and 5, by your writing rules. On Require approval each asks you on its day to approve, edit or reject it; on Auto-send it goes out on its day. When the lead writes back, on any channel, the ones not sent yet are stopped, approved or not.",
     proof: "Try it above: skip ahead, then reply as the lead.", href: "#demo",
   },
   {

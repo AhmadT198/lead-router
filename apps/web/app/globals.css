@@ -223,6 +223,26 @@ p { text-wrap: pretty; }
 .arrive { animation: arrive 300ms var(--ease-out) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+/* The bar on top of a lead's card says the latest in words: amber needs a decision, green is news, plain is neither. */
+.card-bar {
+  display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.6875rem 1rem; border-bottom: 1px solid var(--line);
+  background: var(--surface-2); color: var(--muted); font-size: 0.9375rem; line-height: 1.5rem;
+  transition: background-color 250ms var(--ease-out), color 250ms var(--ease-out);
+}
+@media (min-width: 640px) { .card-bar { padding-inline: 1.25rem; } }
+.card-bar[data-signal="action"] { background: var(--amber); color: #0f3b35; border-color: transparent; }
+.card-bar[data-signal="news"] { background: var(--accent-soft); color: var(--accent); }
+.card[data-signal="action"] { border-color: var(--amber); }
+.card-seen {
+  display: inline-flex; flex: none; align-items: center; gap: 0.375rem; margin: -0.375rem -0.5rem; padding: 0.375rem 0.5rem;
+  border-radius: var(--r-2); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.card-seen:hover { text-decoration: underline; }
+@container (max-width: 30rem) { /* a narrow card: the button goes under the text, in line with it */
+  .card-bar:has(.card-seen) { flex-wrap: wrap; row-gap: 0.125rem; }
+  .card-seen { flex-basis: calc(100% - 1.25rem); margin: 0 0 -0.375rem 1.25rem; }
+}
+
 /* Hero entrance: once, on load. */
 .rise { animation: rise 620ms var(--ease-out) both; }
 .rise-2 { animation-delay: 80ms; }

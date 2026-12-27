@@ -234,7 +234,7 @@ export async function demoState(sandboxId: string) {
         followups: c.followups.map((f) => ({
           id: f.id, n: f.n, dueAt: f.dueAt.toISOString(), state: f.state, sentAt: f.sentAt?.toISOString() ?? null,
           stoppedReason: f.stoppedReason, channel: f.channel, text: f.text,
-          approval: f.approval, originalText: f.originalText,
+          approval: f.approval, approvedAt: f.approvedAt?.toISOString() ?? null, originalText: f.originalText,
         })),
       }))
       .sort((a, b) => b.lastInboundAt.localeCompare(a.lastInboundAt)),

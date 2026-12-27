@@ -147,6 +147,18 @@ describe("skip and reply", () => {
     expect(days((await state(cookie)).contacts[0]!)).toEqual(["sent", "sent", "stopped"]);
   });
 
+  it("sends and replies are stamped on the board's clock, so after a skip they don't read as days ago", async () => {
+    const { cookie } = await send("D01");
+    await skip(cookie);
+    await reply(cookie, (await state(cookie)).contacts[0]!.id);
+    const st = (await state(cookie)) as State & { now: string };
+    const c = st.contacts[0]! as Contact & { followups: { sentAt: string | null }[] };
+    const age = (iso: string | null) => (Date.parse(st.now) - Date.parse(iso!)) / 1000;
+    expect(st.offsetMs).toBe(2 * st.unitSeconds * 1000);
+    expect(age(c.repliedAt)).toBeLessThan(60);
+    expect(age(c.followups[1]!.sentAt)).toBeLessThan(60);
+  });
+
   it("reply after day 5: everything had gone out, nothing to stop", async () => {
     const { cookie } = await send("D01");
     await skip(cookie);

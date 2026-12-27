@@ -23,11 +23,11 @@ labelled as a demo ("Try the demo", a "Demo data" badge) and a three-step tracke
 - The FAQ answers the usual worries (a crash, the same person twice, HubSpot's limit, double Slack alerts,
   chasing a lead who replied, AI cost), each with one measured number and a link to where it was measured.
 - "Deliver it again" re-sends the same message id and shows it being ignored.
-- A second message from the same person lands on the same card, marked "Merged, same phone".
+- A second message from the same person lands on the same card, which says so ("Their web form message joined this card").
 - "Skip ahead 2 days" and "Reply as …" show follow-ups being sent, then stopped.
 - The Rules tab shows the AI's scoring rules and follow-up writing rules as lists the visitor can edit, plus the
-  sending switch: Auto-send, or Require approval (the default), where each AI-drafted follow-up waits on its card for
-  Approve, Edit or Reject.
+  sending switch: Auto-send, or Require approval (the default), where each AI-drafted follow-up asks on its card, on its
+  own day, for Approve, Edit or Reject.
 - "Write your own" always goes to the live AI model and needs a passed Cloudflare bot check. When it can't run (the
   local stand-in, no model key, today's budget used up, or the check not passed yet) it is greyed out and says why;
   the samples still work.

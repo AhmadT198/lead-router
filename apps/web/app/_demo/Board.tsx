@@ -1,9 +1,10 @@
 // The lead board: one card per contact (not per message), so a second message from the same person lands on the
 // same card as "Merged, not duplicated". Spam sits apart, collapsed.
 import { useState } from "react";
-import { CheckCheck, CheckCircle2, Circle, CircleSlash, Clock, Hourglass, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, ShieldCheck, TriangleAlert, Undo2, X } from "lucide-react";
-import type { Channel, Contact, Followup, Message, SendMode, Tier } from "./types";
-import { CHANNEL_NAME, clockDay, clockTime, languageName, money, relative, TIER_NAME, unscored } from "./format";
+import { Building2, CalendarClock, Check, CheckCheck, CheckCircle2, Circle, CircleSlash, Clock, Hourglass, Languages, LoaderCircle, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, Phone, ShieldCheck, TriangleAlert, Undo2, Wallet, X } from "lucide-react";
+import type { Channel, Contact, Followup, Message, Tier } from "./types";
+import { CHANNEL_NAME, clockDay, clockTime, languageName, money, TIER_NAME, unscored } from "./format";
+import { countLine, dayOf, dueIn, lastUpdate, viewOf, type FollowupView, type Update } from "./last-update";
 import { Rail } from "./Rail";
 
 const ICON: Record<Channel, typeof Mail> = { whatsapp: MessageCircle, form: PanelTop, email: Mail };
@@ -28,8 +29,10 @@ type Shown = (m: Message) => number;
 
 export type Decide = (c: Contact, f: Followup, action: "approve" | "edit" | "reject", text?: string) => void;
 
-export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, busy, recordOnly = false, sendMode }: {
-  c: Contact; now: string; unitSeconds: number; shown: Shown; onReply: (c: Contact) => void; onDecide: Decide; busy: boolean; recordOnly?: boolean; sendMode: SendMode;
+export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDecide, busy, recordOnly = false, isNew, onSeen }: {
+  c: Contact; now: string; unitSeconds: number; shown: Shown; onReply: (c: Contact) => void; replied: boolean; onDecide: Decide; busy: boolean; recordOnly?: boolean;
+  /** Something happened on this card that the visitor hasn't marked as seen yet. */
+  isNew: boolean; onSeen: (c: Contact) => void;
 }) {
   // Each part of the card waits until the route's ball has reached its station (`shown`: stations revealed, in
   // pipeline order: 1 Read, 2 Match, 3 HubSpot, 4 Slack, 5 Follow-ups, 6 Sheet), so the card fills in with the ball.
@@ -43,68 +46,82 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, bus
   const pick = <K extends keyof NonNullable<(typeof leads)[number]>>(k: K) => ranked.find((l) => l[k] !== null && l[k] !== undefined)?.[k] ?? null;
   const tier = ranked[0]?.tier ?? null;
   const score = ranked[0]?.score ?? null;
-  const facts: [string, string | null][] = [
-    ["Needs", pick("need") as string | null],
-    ["Budget", money(pick("budget") as { amount: number; currency: string } | null)],
-    ["Timeline", pick("timeline") as string | null],
-    ["Language", languageName(pick("language") as string | null)],
-  ];
+  const facts = ([
+    ["Budget", money(pick("budget") as { amount: number; currency: string } | null), Wallet],
+    ["Timeline", pick("timeline") as string | null, CalendarClock],
+    ["Language", languageName(pick("language") as string | null), Languages],
+    ["Company", c.company, Building2],
+    ["Email", c.email, Mail],
+    ["Phone", c.phone, Phone],
+  ] as [string, string | null, typeof Mail][]).filter(([, v]) => v);
   const crmQueued = c.messages.some((m) => past(m, 3, "crm"));
   const synced = !!c.crmId && crmQueued;
   const alerted = c.messages.some((m) => past(m, 4, "notify"));
   const scheduled = c.messages.some((m) => past(m, 5, "schedule"));
   const toCheck = leads.flatMap((l) => l!.review);
-  const contactLine = [c.company, c.email, c.phone].filter(Boolean).join(" · ");
 
-  const merged = c.messages.find((m) => m.lead?.merged && past(m, 2))?.lead ?? null;
   // The newest message, once the ball is past Follow-ups, if it joined this card: say what that did to the follow-ups.
   const newest = c.messages.at(-1);
   const latestMerge = newest && c.messages.length > 1 && newest.lead?.merged && !newest.demoReply && past(newest, 5) ? newest : null;
   const need = pick("need") as string | null;
+  const update = scheduled ? lastUpdate(c, now, unitSeconds, (m) => past(m, 1)) : null;
+  const signal = signalOf(c, now, isNew, shown);
+  const working = !scheduled && c.messages.some((m) => m.status !== "failed");
 
   return (
-    <article className="card arrive p-4 sm:p-5" aria-labelledby={`c-${c.id}`}>
-      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <article className="card arrive @container overflow-hidden" aria-labelledby={`c-${c.id}`} data-signal={signal ?? "none"}>
+      {update ? <UpdateBar u={update} signal={signal} onSeen={() => onSeen(c)} />
+        : working && <div className="card-bar"><LoaderCircle size={18} aria-hidden className="mt-[3px] shrink-0 motion-safe:animate-spin" /><p>Working through the steps</p></div>}
+      <div className="p-4 sm:p-5">
+      <div className={facts.length ? "grid gap-x-7 gap-y-4 @xl:grid-cols-[minmax(0,1fr)_18rem] @3xl:grid-cols-[minmax(0,1fr)_23rem]" : ""}>
         <div className="min-w-0">
-          <h3 id={`c-${c.id}`} className="display text-[1.25rem]">{c.name ?? "Unnamed contact"}</h3>
-          {need && <p data-need className="mt-0.5 break-words text-[0.9375rem]">{need}</p>}
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h3 id={`c-${c.id}`} className="display min-w-0 break-words text-[1.25rem]">{c.name ?? "Unnamed contact"}</h3>
+            {ranked[0] && unscored(ranked[0]) ? <CheckChip label={unscored(ranked[0])!} /> : tier && <TierChip tier={tier} score={score} />}
+          </header>
+          {need && <p data-need className="mt-1.5 max-w-[65ch] break-words text-[0.9375rem]">{need}</p>}
+          {toCheck.length > 0 && (
+            <ul className="mt-3 space-y-1 rounded-control border border-warm px-3 py-2 text-sm" aria-label="To check on this lead">
+              {toCheck.map((r, i) => (
+                <li key={i} className="flex items-start gap-1.5"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warm" /><span className="min-w-0 break-words">{r.note}</span></li>
+              ))}
+            </ul>
+          )}
         </div>
-        {ranked[0] && unscored(ranked[0]) ? <CheckChip label={unscored(ranked[0])!} /> : tier && <TierChip tier={tier} score={score} />}
-      </header>
-      {toCheck.length > 0 && (
-        <ul className="mt-3 space-y-1 rounded-control border border-warm px-3 py-2 text-sm" aria-label="To check on this lead">
-          {toCheck.map((r, i) => (
-            <li key={i} className="flex items-start gap-1.5"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warm" /><span className="min-w-0 break-words">{r.note}</span></li>
-          ))}
-        </ul>
-      )}
-
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted" aria-label="Where this lead went">
-        <li className="flex items-center gap-1.5">
-          <CheckCircle2 size={16} aria-hidden className={synced ? "text-good" : "text-faint"} />
-          {synced ? (recordOnly ? "CRM record kept" : "In HubSpot") : crmQueued ? "HubSpot: next batch" : "HubSpot: not yet"}
-        </li>
-        {alerted && <li className="flex items-center gap-1.5"><CheckCircle2 size={16} aria-hidden className="text-good" />{recordOnly ? "Slack alert recorded" : "Slack alert sent"}</li>}
-        {merged && (
-          <li className="flex items-center gap-1.5 text-shield">
-            <ShieldCheck size={16} aria-hidden /> Merged{merged.mergedBy ? `, ${MATCHED_BY[merged.mergedBy] ?? merged.mergedBy}` : ""}
-          </li>
+        {facts.length > 0 && (
+          <dl data-facts className="space-y-1.5 border-t border-line pt-3.5 text-[0.9375rem] leading-snug @xl:border-l @xl:border-t-0 @xl:pl-6 @xl:pt-0">
+            {facts.map(([k, v, Icon]) => (
+              <div key={k} className="grid grid-cols-[6.75rem_minmax(0,1fr)] items-start">
+                <dt className="flex items-center gap-2 text-sm leading-[1.3rem] text-muted"><Icon size={15} aria-hidden className="shrink-0" />{k}</dt>
+                <dd className="tabular break-words font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-      </ul>
+      </div>
+
       {latestMerge && (
         <p className="mt-2 text-sm text-muted">
           Their {CHANNEL_NAME[latestMerge.channel].toLowerCase()} message ({clockTime(latestMerge.receivedAt)}) joined this card: same person,
           {latestMerge.lead?.mergedBy ? ` ${MATCHED_BY[latestMerge.lead.mergedBy] ?? "same details"},` : ""} so no new follow-ups were started.
-          Writing again counts as a reply, so the ones below that weren&apos;t sent yet stop.
+          Writing again counts as a reply, so the ones that weren&apos;t sent yet stop.
         </p>
       )}
-      {scheduled && <FollowupList c={c} now={now} unitSeconds={unitSeconds} busy={busy} recordOnly={recordOnly} sendMode={toCheck.length ? "approval" : sendMode} checked={toCheck.length > 0} onDecide={onDecide} />}
+      {scheduled && <FollowupList c={c} now={now} unitSeconds={unitSeconds} busy={busy} recordOnly={recordOnly} onDecide={onDecide} />}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onReply(c)} disabled={busy}>
-          <MessageSquareReply size={16} aria-hidden /> Reply as {c.name ?? "the lead"}
-        </button>
-        {c.repliedAt && <p className="text-sm text-muted">Replied {relative(c.repliedAt, now)}.</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {!replied && ( // one reply shows it: another would change nothing on the card
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onReply(c)} disabled={busy}>
+            <MessageSquareReply size={16} aria-hidden /> Reply as {c.name ?? "the lead"}
+          </button>
+        )}
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm leading-6 text-muted" aria-label="Where this lead went">
+          <li className="flex items-center gap-1.5">
+            <CheckCircle2 size={16} aria-hidden className={synced ? "text-good" : "text-faint"} />
+            {synced ? (recordOnly ? "CRM record kept" : "In HubSpot") : crmQueued ? "HubSpot: next batch" : "HubSpot: not yet"}
+          </li>
+          {alerted && <li className="flex items-center gap-1.5"><CheckCircle2 size={16} aria-hidden className="text-good" />{recordOnly ? "Slack alert recorded" : "Slack alert sent"}</li>}
+        </ul>
       </div>
 
       <details className="group mt-4 border-t border-line pt-3">
@@ -112,65 +129,95 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, onDecide, bus
           <span className="group-open:hidden">Show details</span><span className="hidden group-open:inline">Hide details</span>
           <span className="font-normal text-muted"> · {c.messages.length} message{c.messages.length === 1 ? "" : "s"}</span>
         </summary>
-        {contactLine && <p className="mt-3 break-words text-sm text-muted">{contactLine}</p>}
-        <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-          {facts.filter(([k, v]) => v && k !== "Needs").map(([k, v]) => (
-            <div key={k} className="min-w-0">
-              <dt className="text-xs font-semibold text-faint">{k}</dt>
-              <dd className={`break-words ${k === "Budget" ? "num" : ""}`}>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <ol className="mt-4 space-y-6 border-t border-line pt-4" aria-label="Messages from this contact">
+        <ol className="mt-4 space-y-6" aria-label="Messages from this contact">
           {c.messages.map((m) => <MessageRow key={m.id} m={m} shown={shown(m)} />)}
         </ol>
       </details>
+      </div>
     </article>
   );
 }
 
-const FOLLOWUP_DAYS = [0, 2, 5];
+const UPDATE_ICON = { reply: MessageSquareReply, sent: CheckCircle2, approved: Clock, waiting: Hourglass, none: CircleSlash } as const;
+
+export type Signal = "action" | "news" | null;
+
+/** What a card asks of the visitor: a message to approve, news they haven't seen, or nothing. Only once its follow-ups show. */
+export function signalOf(c: Contact, now: string, isNew: boolean, shown: Shown): Signal {
+  if (!c.messages.some((m) => shown(m) >= 5 && m.steps.some((s) => s.step === "schedule" && s.state === "done"))) return null;
+  return c.followups.some((f) => viewOf(f, c.repliedAt, now) === "waiting") ? "action" : isNew ? "news" : null;
+}
+
+/**
+ * The bar on top of a card: the latest thing that happened, in words. Amber when it needs a decision, green for news
+ * until it is marked as seen, plain otherwise. The card's only notification, so nothing is said twice.
+ */
+function UpdateBar({ u, signal, onSeen }: { u: Update; signal: Signal; onSeen: () => void }) {
+  const Icon = UPDATE_ICON[u.kind];
+  return (
+    <div data-last-update={u.kind} data-signal={signal ?? "none"} className="card-bar">
+      <Icon size={18} aria-hidden className="mt-[3px] shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-wrap gap-x-2.5">
+        <p className="min-w-0 break-words font-semibold"><span className="sr-only">Last update: </span>{u.text}</p>
+        {u.said && <p data-said className="min-w-0 break-words" dir="auto">{u.said}</p>}
+      </div>
+      {signal === "news" && (
+        <button type="button" onClick={onSeen} className="card-seen"><Check size={16} aria-hidden /> Mark as seen</button>
+      )}
+    </div>
+  );
+}
 
 /**
  * The three follow-up messages the AI drafted for this lead (day 0, 2 and 5), each with its text and where it stands.
- * On Require approval each waits for Approve (or Edit, or Reject); on Auto-send it goes out on its day unless edited
- * or cancelled first. Times are in demo days (a demo "day" can be seconds long when testing).
+ * On Require approval each asks for Approve (or Edit, or Reject) on its own day, so there is one decision at a time; on
+ * Auto-send it goes out on its day unless edited or cancelled first. Only one that needs a decision now is open on the
+ * card; the rest (still to come, sent, rejected, cancelled) sit in a closed dropdown that counts them. Times are in demo days (a "day" can be seconds long when testing).
  */
-function FollowupList({ c, now, unitSeconds, busy, recordOnly, sendMode, checked, onDecide }: {
-  c: Contact; now: string; unitSeconds: number; busy: boolean; recordOnly: boolean; sendMode: SendMode; checked: boolean; onDecide: Decide;
+function FollowupList({ c, now, unitSeconds, busy, recordOnly, onDecide }: {
+  c: Contact; now: string; unitSeconds: number; busy: boolean; recordOnly: boolean; onDecide: Decide;
 }) {
   if (!c.followups.length) return null;
   const list = [...c.followups].sort((a, b) => a.n - b.n);
-  const inDays = (iso: string) => {
-    const n = Math.ceil((new Date(iso).getTime() - new Date(now).getTime()) / (unitSeconds * 1000));
-    return n <= 0 ? "due now" : n === 1 ? "due in 1 day" : `due in ${n} days`;
-  };
+  const view = (f: Followup) => viewOf(f, c.repliedAt, now);
+  const waiting = list.filter((f) => view(f) === "waiting");
+  const decided = list.filter((f) => !waiting.includes(f));
+  const item = (f: Followup) => <FollowupItem key={f.id} c={c} f={f} view={view(f)} busy={busy} recordOnly={recordOnly} due={dueIn(f.dueAt, now, unitSeconds)} onDecide={onDecide} />;
   return (
-    <section className="mt-4" aria-labelledby={`fu-${c.id}`}>
-      <h4 id={`fu-${c.id}`} className="text-xs font-semibold text-faint">
-        {checked ? "Follow-up messages" : "Follow-up messages the AI wrote"} · {sendMode === "approval" ? "each waits for your approval" : "sent automatically on their day"}
-      </h4>
-      <ol className="mt-2 space-y-2">
-        {list.map((f) => <FollowupItem key={f.id} c={c} f={f} busy={busy} recordOnly={recordOnly} due={inDays(f.dueAt)} onDecide={onDecide} />)}
-      </ol>
-      {c.repliedAt && <p className="mt-1.5 text-xs text-muted">They replied, so the ones not sent yet won&apos;t be.</p>}
+    <section className="mt-4 space-y-3" aria-label={`Follow-up messages to ${c.name ?? "this lead"}`}>
+      {waiting.length > 0 && (
+        <div>
+          <h4 className="sr-only">Needs your approval</h4>
+          <ol className="space-y-2">{waiting.map(item)}</ol>
+        </div>
+      )}
+      {decided.length > 0 && (
+        <details data-decided>
+          <summary className="cursor-pointer text-sm font-semibold text-accent-text">
+            Follow-up messages<span className="font-normal text-muted"> · {countLine(decided.map(view))}</span>
+          </summary>
+          <ol className="mt-2 space-y-2">{decided.map(item)}</ol>
+          {c.repliedAt && decided.some((f) => view(f) === "cancelled") && <p className="mt-1.5 text-xs text-muted">They replied, so the ones not sent yet won&apos;t be.</p>}
+        </details>
+      )}
     </section>
   );
 }
 
-function FollowupItem({ c, f, busy, recordOnly, due, onDecide }: { c: Contact; f: Followup; busy: boolean; recordOnly: boolean; due: string; onDecide: Decide }) {
+function FollowupItem({ c, f, view, busy, recordOnly, due, onDecide }: { c: Contact; f: Followup; view: FollowupView; busy: boolean; recordOnly: boolean; due: string; onDecide: Decide }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(f.text);
-  const day = FOLLOWUP_DAYS[f.n - 1] ?? f.n;
+  const day = dayOf(f);
   const replyStops = f.state === "scheduled" && !!c.repliedAt && f.n > 1; // the sender stops it when due; to the visitor it's already off
-  const state = f.state === "sent" ? "sent" : f.state === "stopped" || replyStops ? "cancelled" : f.approval === "pending" ? "waiting" : "approved";
-  const Icon = { sent: CheckCircle2, cancelled: CircleSlash, waiting: Hourglass, approved: Clock }[state];
-  const tone = { sent: "text-good", cancelled: "text-muted", waiting: "text-warm", approved: "text-accent-text" }[state];
+  const state = view === "rejected" ? "cancelled" : view;
+  const Icon = { sent: CheckCircle2, cancelled: CircleSlash, waiting: Hourglass, later: Clock, approved: Clock }[state];
+  const tone = { sent: "text-good", cancelled: "text-muted", waiting: "text-warm", later: "text-muted", approved: "text-accent-text" }[state];
   const status = state === "sent" ? `${recordOnly ? "Recorded" : "Sent"}${f.sentAt ? ` ${clockDay(f.sentAt)}` : ""}`
     : state === "cancelled" ? (replyStops ? "Cancelled: lead replied" : f.approval === "rejected" ? (f.stoppedReason === "cancelled by you" ? "Cancelled by you" : "Rejected") : `Cancelled: ${f.stoppedReason ?? "stopped"}`)
-    : state === "waiting" ? `Waiting for approval · ${due}`
-    : due === "due now" ? "Approved · going out now" : `${f.originalText ? "Approved" : "Will send"} · ${due}`;
-  const open = state === "waiting" || state === "approved";
+    : state === "waiting" ? "Waiting for approval"
+    : state === "later" ? `Asks for your approval on the day · ${due}`
+    : due === "due now" ? "Approved · going out now" : `${f.approvedAt ? "Approved" : "Will send"} · ${due}`;
+  const open = state === "waiting" || state === "later" || state === "approved"; // before its day it can be edited or cancelled, not approved
   const label = `${c.name ?? "the lead"}'s day ${day} message`;
   return (
     <li className={`rounded-control border px-3 py-2.5 ${state === "waiting" ? "border-warm" : "border-line"}`} data-followup={state} data-day={day}>
@@ -184,8 +231,8 @@ function FollowupItem({ c, f, busy, recordOnly, due, onDecide }: { c: Contact; f
           <textarea id={`t-${f.id}`} className="field min-h-[84px] resize-y text-sm" rows={3} maxLength={600} dir="auto" value={text} onChange={(e) => setText(e.target.value)} />
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary btn-sm" disabled={busy || !text.trim()}
-              onClick={() => { onDecide(c, f, f.approval === "pending" ? "approve" : "edit", text); setEditing(false); }}>
-              <CheckCheck size={16} aria-hidden /> {f.approval === "pending" ? "Save and approve" : "Save"}
+              onClick={() => { onDecide(c, f, state === "waiting" ? "approve" : "edit", text); setEditing(false); }}>
+              <CheckCheck size={16} aria-hidden /> {state === "waiting" ? "Save and approve" : "Save"}
             </button>
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => { setText(f.text); setEditing(false); }}>Cancel</button>
           </div>

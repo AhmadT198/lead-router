@@ -6,11 +6,13 @@ import { Check, CheckCheck, FastForward, MessageSquareReply, RotateCcw } from "l
 
 export type StepsState = { sent: boolean; approved: boolean; skipped: boolean; replied: boolean };
 
-export function Steps({ state, canReset, approval, approveName, onApprove, replyName, waiting, stoppedByReply, nextDay, busy, onSkip, onSkipNext, onReply, onReset }: {
+export function Steps({ state, canReset, approval, approveName, onApprove, replyName, dueDay, onApproveDue, waiting, stoppedByReply, nextDay, busy, onSkip, onSkipNext, onReply, onReset }: {
   /** Start over has something to undo: a lead on the board, or rules or a send mode that differ from the start. */
   canReset: boolean;
   /** Require approval is on: a step to approve the day-0 message comes before skipping ahead. */
   approval: boolean; approveName: string | null; onApprove: () => void;
+  /** A later message of theirs whose day has come and that waits for approval (null: none). */
+  dueDay: number | null; onApproveDue: () => void;
   /** `waiting`: a lead who hasn't replied has a follow-up still to go, so skipping ahead sends something. */
   /** `stoppedByReply`: a reply stopped follow-ups that hadn't gone out yet. */
   state: StepsState; replyName: string | null; waiting: boolean; stoppedByReply: boolean; busy: boolean;
@@ -22,7 +24,7 @@ export function Steps({ state, canReset, approval, approveName, onApprove, reply
   const items: Item[] = [
     { key: "send", label: "Send a lead", hint: "Pick a sample below and send it.", done: state.sent },
     ...(approval ? [{ key: "approve" as const, label: "Approve the day 0 message", hint: "Read what the AI wrote on the lead's card.", done: state.approved }] : []),
-    { key: "skip", label: "Skip ahead 2 days", hint: approval ? "Approved follow-ups go out; the rest wait for you." : "See the day-2 follow-up go out.", done: state.skipped },
+    { key: "skip", label: "Skip ahead 2 days", hint: approval ? "The day 2 message then asks for your approval." : "See the day-2 follow-up go out.", done: state.skipped },
     { key: "reply", label: replyName ? `Reply as ${replyName}` : "Reply as the lead", hint: "Their remaining follow-ups stop.", done: state.replied },
   ];
   const current = items.findIndex((it) => !it.done); // -1: all done
@@ -63,8 +65,13 @@ export function Steps({ state, canReset, approval, approveName, onApprove, reply
                     <button type="button" className="btn btn-primary btn-sm" onClick={onReply} disabled={busy || !replyName}>
                       <MessageSquareReply size={16} aria-hidden /> Reply as {replyName ?? "the lead"}
                     </button>
-                    {/* Not forced to reply now: they can let the day-5 follow-up go out first. */}
-                    {nextDay !== null && (
+                    {/* Not forced to reply now: they can approve the message that is due, then go on to day 5. */}
+                    {dueDay !== null && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={onApproveDue} disabled={busy}>
+                        <CheckCheck size={16} aria-hidden /> Approve day {dueDay}
+                      </button>
+                    )}
+                    {dueDay === null && nextDay !== null && (
                       <button type="button" className="btn btn-quiet btn-sm" onClick={onSkipNext} disabled={busy}>
                         <FastForward size={16} aria-hidden /> Skip ahead to day {nextDay}
                       </button>
