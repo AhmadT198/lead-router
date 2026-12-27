@@ -23,6 +23,9 @@ test("the demo script", async ({ page }) => {
   await expect(lead.getByText("Hot lead · 90")).toBeVisible({ timeout: 20_000 });
   const need = (await lead.locator("[data-need]").innerText()).trim(); // the model's own words, so read, not typed in
   expect(need).toMatch(/chatbot/i);
+  await expect(lead.locator("[data-facts]")).toBeVisible(); // budget, timing and contact are on the card itself, before opening the details
+  await expect(lead.locator("[data-facts]")).toContainText(/Budget\s*\$2,000/);
+  await expect(lead.locator("[data-facts]")).toContainText("+15550100101");
   await lead.getByText("Show details").click(); // the card opens on a summary and its follow-ups; the messages and steps are one click in
   // the route above the board follows the same message to its end
   const route = page.getByRole("list", { name: "Pipeline route for your latest inquiry" });
@@ -40,17 +43,34 @@ test("the demo script", async ({ page }) => {
   await expect(page.getByText("Ignored: this message id was already received.")).toBeVisible();
   await expect(lead.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(1);
 
-  // follow-ups: the AI drafted three, each waits for approval (a new board starts on Require approval)
-  const followups = lead.getByRole("region", { name: /Follow-up messages the AI wrote/ });
-  await expect(followups.locator('[data-followup="waiting"]')).toHaveCount(3);
+  // follow-ups: the AI drafted three; only today's asks for approval, the others on their day (a new board starts on Require approval)
+  const followups = lead.getByRole("region", { name: "Follow-up messages" });
+  const update = lead.locator("[data-last-update]");
+  await expect(update).toHaveText("Last update: Day 0 message needs your approval");
+  await expect(followups.locator('[data-followup="waiting"]')).toHaveCount(1);
+  await expect(followups.locator('[data-followup="later"]')).toHaveCount(2);
+  await expect(followups.locator("[data-decided] > summary")).toContainText("2 to come");
+  await expect(update).toHaveAttribute("data-signal", "action"); // the bar on top asks for it
+  const summary = page.locator("[data-board-summary]");
+  await expect(summary).toHaveText("1 needs your approval");
   await expect(steps.locator("li[aria-current=step]")).toContainText("Approve the day 0 message");
   await steps.getByRole("button", { name: "Approve Demo user 1's day 0 message" }).click();
   await expect(page.getByText("Demo user 1's day 0 message is approved and sent.")).toBeVisible();
   await expect(followups.locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent");
+  // a decided message leaves the card for the closed dropdown; the waiting ones stay open
+  await expect(followups.locator('[data-day="0"]')).toBeHidden();
+  await expect(followups.locator('[data-day="2"]')).toBeHidden(); // not its day yet
+  await expect(update).toHaveAttribute("data-signal", "none"); // nothing to decide, and what you just did yourself isn't news
+  await expect(update).toHaveText("Last update: Day 0 sent just now, no reply yet");
   await expect(steps.locator("li[aria-current=step]")).toContainText("Skip ahead 2 days");
   await steps.getByRole("button", { name: "Skip ahead 2 days" }).click();
   await expect(page.getByText(/Two days later: 0 follow-ups sent, 1 waiting for your approval/)).toBeVisible();
   await expect(followups.locator('[data-day="2"]')).toHaveAttribute("data-followup", "waiting"); // due, but not approved: not sent
+  await expect(followups.locator('[data-day="2"]')).toBeVisible();
+  await expect(followups.locator('[data-day="5"]')).toBeHidden();
+  await expect(update).toContainText("Day 2 message needs your approval");
+  await expect(update).toHaveAttribute("data-signal", "action");
+  await expect(steps.getByRole("button", { name: "Approve day 2" })).toBeVisible(); // offered beside the reply
 
   // edit day 2, then approve it: the edited text is what goes out, and the AI's draft is kept
   const day2 = followups.locator('[data-day="2"]');
@@ -59,15 +79,33 @@ test("the demo script", async ({ page }) => {
   await day2.getByRole("textbox").fill("Hi! Checking in on the chatbot for your clinic. Would a short call on Thursday work? – Demo Studio");
   await day2.getByRole("button", { name: "Save and approve" }).click();
   await expect(day2).toHaveAttribute("data-followup", "sent");
+  await followups.locator("[data-decided] > summary").click();
   await expect(day2.getByText("Would a short call on Thursday work?", { exact: false })).toBeVisible();
   await day2.getByText("Edited by you").click();
   await expect(day2.getByText(draft)).toBeVisible();
 
   await expect(steps.locator("li[aria-current=step]")).toContainText("Reply as Demo user 1");
   await expect(steps.getByRole("button", { name: "Skip ahead to day 5" })).toBeVisible(); // replying now isn't forced
+  await expect(lead.getByRole("button", { name: "Reply as Demo user 1" })).toBeVisible();
   await steps.getByRole("button", { name: "Reply as Demo user 1" }).click();
   await expect(page.getByText("Demo user 1 replied by WhatsApp.", { exact: false })).toBeVisible();
-  await expect(lead.getByText("They replied, so the ones not sent yet won't be.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Reply as Demo user 1" })).toHaveCount(0, { timeout: 1_000 }); // gone at once, on the card and in the tracker: one reply is enough
+  await expect(lead.getByText("They replied, so the ones not sent yet won't be.")).toBeVisible({ timeout: 20_000 }); // the dropdown stays open through the board's updates
+  await expect(followups.locator("[data-decided] > summary")).toContainText("2 sent, 1 cancelled");
+  await expect(update.locator("p").first()).toHaveText("Last update: Replied just now", { timeout: 20_000 }); // on the board's clock, not "2 days ago"
+  await expect(update.locator("[data-said]")).toHaveText(/.+[.?]$/); // what they said
+  await expect(update).toHaveAttribute("data-signal", "news");
+  await expect(summary).toHaveText("1 new update");
+  await page.reload();
+  await expect(update).toHaveAttribute("data-signal", "news", { timeout: 10_000 }); // still unseen after a reload
+  await update.getByRole("button", { name: "Mark as seen" }).click();
+  await expect(update).toHaveAttribute("data-signal", "none");
+  await expect(summary).toHaveCount(0);
+  await page.reload();
+  await expect(update).toContainText("Replied", { timeout: 10_000 });
+  await expect(update).toHaveAttribute("data-signal", "none"); // seen stays seen
+  await lead.getByText("Show details").click();
+  await followups.locator("[data-decided] > summary").click();
   await expect(followups.locator('[data-day="5"]').getByText("Cancelled: lead replied")).toBeVisible({ timeout: 20_000 });
   await expect(followups.locator('[data-day="5"]').getByRole("button")).toHaveCount(0); // nothing left to approve
   await expect(lead.getByRole("list", { name: "Messages from this contact" }).locator("> li")).toHaveCount(2, { timeout: 20_000 });
@@ -82,7 +120,7 @@ test("the demo script", async ({ page }) => {
   await page.getByRole("tab", { name: "Web form" }).click();
   await page.getByRole("button", { name: /Demo user 1 again, by form/ }).click();
   await page.getByRole("button", { name: "Submit the demo form" }).click();
-  await expect(lead.getByText("Merged, same phone")).toBeVisible({ timeout: 20_000 });
+  await expect(lead.getByText(/web form message .* joined this card/)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("article h3", { hasText: "Demo user 1" })).toHaveCount(1);
 
   // spam is filtered, not on the board
@@ -114,12 +152,13 @@ test("Auto-send: follow-ups go out on their day without approval, and one can be
   await page.getByRole("tab", { name: "Web form" }).click();
   await page.getByRole("button", { name: "Submit the demo form" }).click();
   const lead = page.locator("article").first();
-  const followups = lead.getByRole("region", { name: /sent automatically on their day/ });
+  const followups = lead.getByRole("region", { name: "Follow-up messages" });
   await expect(followups.locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent", { timeout: 30_000 }); // the worker sent it, nobody approved it
   const steps = page.getByRole("list", { name: "Demo steps" });
   await expect(steps.getByText("Approve the day 0 message")).toHaveCount(0); // no approval step on Auto-send
   const day5 = followups.locator('[data-day="5"]');
   await expect(day5).toHaveAttribute("data-followup", "approved");
+  await followups.locator("[data-decided] > summary").click(); // nothing needs a decision, so all three are in the dropdown
   await day5.getByRole("button", { name: /^Cancel/ }).click();
   await expect(day5.getByText("Cancelled by you")).toBeVisible();
   await page.getByRole("button", { name: "Start over" }).click();
@@ -174,8 +213,10 @@ test("two leads, Start over while the first is still running, then a clean secon
   await card(page, "Demo user 1").getByRole("button", { name: "Approve Demo user 1's day 0 message" }).click();
   await expect(card(page, "Demo user 1").locator('[data-day="0"]')).toHaveAttribute("data-followup", "sent");
   await card(page, "Demo user 1").getByRole("button", { name: "Reply as Demo user 1" }).click();
-  await expect(card(page, "Demo user 1").getByText("They replied", { exact: false })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("article").filter({ hasText: name }).getByText("They replied", { exact: false })).toHaveCount(0);
+  await expect(card(page, "Demo user 1").locator("[data-last-update]")).toContainText("Replied just now", { timeout: 20_000 });
+  await expect(page.locator("article").filter({ hasText: name }).locator("[data-last-update]")).toContainText("needs your approval");
+  await expect(card(page, "Demo user 1").getByRole("button", { name: /^Reply as/ })).toHaveCount(0);
+  await expect(page.locator("article").filter({ hasText: name }).getByRole("button", { name: /^Reply as/ })).toBeVisible(); // the other lead can still reply
   // the tracker follows the second lead from its own step 2: nothing of the first lead's run carries over
   await expect(steps.locator("li[aria-current=step]")).toContainText("Approve the day 0 message");
   await expect(steps.getByRole("button", { name: `Reply as ${name}` })).toHaveCount(0);
@@ -279,7 +320,7 @@ test("Not spam: a filtered message becomes a lead, with messages that wait for a
   const lead = page.locator("article").filter({ has: page.getByRole("heading", { name: "Demo sender" }) });
   await expect(lead).toBeVisible({ timeout: 20_000 });
   await expect(lead.getByText(/a person marked it as not spam/)).toBeVisible();
-  await expect(lead.getByText(/Waiting for approval/)).toHaveCount(3, { timeout: 20_000 });
+  await expect(lead.locator('[data-followup="waiting"]')).toHaveCount(1, { timeout: 20_000 });
   await expect(page.getByText(/All six stations/)).toBeVisible({ timeout: 20_000 }); // the route ran again, to the end
   await expect(page.getByRole("heading", { name: /Filtered as spam/ })).toHaveCount(0);
 });

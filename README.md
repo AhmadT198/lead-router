@@ -32,8 +32,8 @@ Lead Router does that work as each message arrives:
 - **One person is one contact.** A second message by email, phone, or a close name at the same company is merged
   into the same HubSpot contact instead of creating a duplicate.
 - **Follow-ups go out on day 0, 2 and 5, and stop by themselves** when the lead writes back. The AI writes each one
-  by the business's writing rules. With **Require approval** (the demo's default) each waits for a person to approve,
-  edit or reject it. With **Auto-send** it goes out on its day.
+  by the business's writing rules. With **Require approval** (the demo's default) each asks a person, on its day, to
+  approve, edit or reject it. With **Auto-send** it goes out on its day.
 - **The scoring rules and the writing rules are lists anyone can edit:** on the demo's Rules tab, per visitor.
   [Every path through the demo](docs/demo-flows.md) is drawn as a flowchart, with the test that covers each box.
 - **Nothing is lost and nothing is done twice.** That includes webhooks delivered twice, workers crashing

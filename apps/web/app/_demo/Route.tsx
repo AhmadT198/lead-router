@@ -170,7 +170,7 @@ function FollowupTicks({ c }: { c: Contact }) {
           Day {DAYS[f.n - 1] ?? f.n}{f.state === "sent" && <><Check size={12} strokeWidth={3} aria-hidden /><span className="sr-only">sent</span></>}{f.state === "stopped" && <span className="sr-only">stopped</span>}
         </span>
       ))}
-      {waiting > 0 && <span className="text-amber">{waiting} waiting for approval</span>}
+      {waiting > 0 && <span className="text-amber">you approve each on its day</span>}
     </span>
   );
 }

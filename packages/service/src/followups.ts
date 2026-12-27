@@ -3,6 +3,7 @@
 // Follow-up #1 is the day-0 acknowledgement of their first message and always goes, as in the n8n edition.
 // At most once: a send that died mid-flight is marked failed, not repeated (there's no way to ask "did it arrive?").
 import { db } from "@lr/db";
+import { offsetMs } from "./clock";
 import { config } from "./config";
 import { outbound } from "./deps";
 import { norm } from "./standins";
@@ -36,7 +37,7 @@ async function sendIt(followupId: string): Promise<FollowupResult> {
   }
   const result = await sendOnce(`followup:${f.id}`, { kind: "followup", tenantId: f.tenantId, sandboxId: f.sandboxId, payload: { n: f.n, to } },
     async () => (await outbound(f).sender.send({ followupId: f.id, n: f.n, channel: f.channel, to, text: f.text })).id);
-  await db().followup.update({ where: { id: f.id }, data: result === "skipped-unknown" ? { state: "stopped", stoppedReason: "delivery unknown after a crash; not re-sent" } : { state: "sent", sentAt: new Date() } });
+  await db().followup.update({ where: { id: f.id }, data: result === "skipped-unknown" ? { state: "stopped", stoppedReason: "delivery unknown after a crash; not re-sent" } : { state: "sent", sentAt: new Date(Date.now() + (await offsetMs(f.sandboxId))) } });
   return { followupId, outcome: result };
 }
 

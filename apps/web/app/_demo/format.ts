@@ -57,12 +57,12 @@ export function languageName(code: string | null): string | null {
   try { return languages.of(code) ?? code; } catch { return code; }
 }
 
-/** "in 2 days", "3 hours ago": relative to the sandbox clock. */
+/** "just now", "3 hours ago": a past moment, relative to the sandbox clock. */
 export function relative(iso: string, nowIso: string): string {
   const diff = new Date(iso).getTime() - new Date(nowIso).getTime();
   const abs = Math.abs(diff);
   const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  if (abs < 60_000) return diff >= 0 ? "now" : "just now";
+  if (abs < 60_000) return "just now";
   if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), "minute");
   if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), "hour");
   return rtf.format(Math.round(diff / 86_400_000), "day");

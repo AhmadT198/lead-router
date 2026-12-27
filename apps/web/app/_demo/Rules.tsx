@@ -144,7 +144,7 @@ function RuleList({ title, note, list, onChange, defaults, limits, noun }: {
 
 const MODES: { mode: SendMode; label: string; says: string }[] = [
   { mode: "auto", label: "Auto-send", says: "Follow-ups go out on their day without asking. You can still edit or cancel one before it goes. A lead marked for you to check always waits for approval." },
-  { mode: "approval", label: "Require approval", says: "Each follow-up waits on its lead's card until you approve it. Nothing goes out unapproved." },
+  { mode: "approval", label: "Require approval", says: "Each follow-up asks for your approval on its day, on its lead's card. Nothing goes out unapproved." },
 ];
 
 function SendModeSwitch({ mode, busy, onChange }: { mode: SendMode; busy: boolean; onChange: (m: SendMode) => void }) {

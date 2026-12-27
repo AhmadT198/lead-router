@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Contact, DemoState, Followup, Message, Preset } from "./types";
 import { clockDay, finished, STEPS } from "./format";
 import { Composer, type SendBody, type SendOutcome } from "./Composer";
-import { ContactCard, Filtered, PendingCard } from "./Board";
+import { ContactCard, Filtered, PendingCard, signalOf } from "./Board";
 import { Route } from "./Route";
+import { useSeen } from "./seen";
 import { Rules, type RulesBody } from "./Rules";
 import { Steps } from "./Steps";
 import { standInSteps, StandIns } from "./stand-ins";
@@ -167,14 +168,24 @@ export function Demo({ presets }: { presets: Preset[] }) {
     },
   );
 
+  // Leads whose reply was accepted but isn't on their card yet: their Reply buttons go at once, so a second press
+  // can't send the same reply twice.
+  const [justReplied, setJustReplied] = useState<string[]>([]);
+  const hasReplied = (c: Contact) => !!c.repliedAt || justReplied.includes(c.id);
   const reply = (c: Contact) => act(
     () => post<{ channel?: string; error?: string }>("/api/demo/reply", { contactId: c.id }),
-    (r) => (r.error ? r.error : `${c.name ?? "The lead"} replied by ${r.channel === "whatsapp" ? "WhatsApp" : "email"}. Their remaining follow-ups will stop.`),
+    (r) => {
+      if (r.error) return r.error;
+      setJustReplied((ids) => [...ids, c.id]);
+      return `${c.name ?? "The lead"} replied by ${r.channel === "whatsapp" ? "WhatsApp" : "email"}. Their remaining follow-ups will stop.`;
+    },
   );
+  const seen = useSeen();
   const DAY = ["day 0", "day 2", "day 5"];
   const decide = (c: Contact, f: Followup, action: "approve" | "edit" | "reject", text?: string) => act(
     () => post<{ outcome?: string }>("/api/demo/followup", { id: f.id, action, ...(text !== undefined && { text }) }),
     (r) => {
+      seen.markSeen(c); // the bar they decided from said what had happened
       const what = `${c.name ?? "The lead"}'s ${DAY[f.n - 1] ?? "follow-up"} message`;
       if (action === "reject") return `${what} won't be sent.`;
       if (action === "edit") return `${what} is saved.`;
@@ -198,7 +209,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
   }
   const reset = () => act(
     () => post("/api/demo/reset", {}),
-    () => { setShown({}); setComposerKey((k) => k + 1); return "Board cleared. Send a sample to start again."; },
+    () => { setShown({}); seen.forget(); setComposerKey((k) => k + 1); return "Board cleared. Send a sample to start again."; },
   );
 
   const s = state;
@@ -206,6 +217,9 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const empty = s && !s.contacts.length && !s.pending.length && !s.filtered.length;
   const ready = (s?.contacts ?? []).filter((c) => c.messages.some((m) => shownOf(m) >= 2));
   const waiting = (s?.contacts ?? []).filter((c) => !ready.includes(c));
+  const signals = s ? ready.map((c) => signalOf(c, s.now, seen.isNew(c), shownOf)) : [];
+  const toApproveCount = signals.filter((x) => x === "action").length;
+  const newCount = signals.filter((x) => x === "news").length;
   const early = (s?.filtered ?? []).filter((m) => shownOf(m) < 1);
   const days = s ? Math.round(s.offsetMs / 86_400_000 / (s.unitSeconds / 86_400)) : 0;
   // The route follows the latest inquiry, wherever it sits now (in flight, on a contact, or filtered as spam).
@@ -221,15 +235,17 @@ export function Demo({ presets }: { presets: Preset[] }) {
   // Days already due don't count: on Require approval a due day 0 waits for its Approve, and skipping can't send it.
   const nowMs = s ? Date.parse(s.now) : 0;
   const nextFollowup = replyTo && !replyTo.repliedAt ? replyTo.followups.filter((x) => x.state === "scheduled" && Date.parse(x.dueAt) > nowMs).sort((a, b) => a.n - b.n)[0] : undefined;
+  const approval = s?.rules.sendMode === "approval";
   // The tracker's steps are this lead's own, so a second lead starts from step 2 instead of inheriting the first's.
   const focus = replyTo;
   const focusDay0 = focus?.followups.find((f) => f.n === 1);
+  // On Require approval: a later message whose day has come, for the reply step to offer before (or instead of) the reply.
+  const dueNow = approval && focus && !focus.repliedAt ? focus.followups.filter((f) => f.n > 1 && f.state === "scheduled" && f.approval === "pending" && Date.parse(f.dueAt) <= nowMs).sort((a, b) => a.n - b.n)[0] : undefined;
   const nextUp = nextFollowup ? ([0, 2, 5][nextFollowup.n - 1] ?? null) : null;
   const ownRules = !!s?.rules && !(s.rules.scoringDefault && s.rules.writingDefault);
   // Rules only change what the live AI does: with the stand-in, or no model at all, editing them would change nothing.
   const rulesLocked = s?.freeTextCode === "mock" ? "These rules steer the live AI, and this setup runs a rule-based stand-in instead, so they can't change anything here. The sending switch below still works."
     : s?.freeTextCode === "no-model" ? "These rules steer the live AI, and no AI model is set up here, so they can't change anything. The sending switch below still works." : "";
-  const approval = s?.rules.sendMode === "approval";
   // The day-0 message the tracker asks to approve: the lead it would reply as, if theirs is still waiting.
   const toApprove = approval && focus && focusDay0?.state === "scheduled" && focusDay0.approval === "pending" && focus.messages.some((m) => shownOf(m) >= 5) ? { c: focus, f: focusDay0 } : undefined; // once its card shows the follow-ups
 
@@ -243,9 +259,10 @@ export function Demo({ presets }: { presets: Preset[] }) {
             <span className="chip border border-amber text-on-ink">{s?.recordOnly ? "Demo data · nothing real is sent" : "Demo data · sample leads only"}</span>
           </div>
           <p className="mt-1 max-w-[62ch] text-muted">Send a sample lead and watch it run through six steps. Takes about a minute.</p>
-          <Steps state={{ sent: everything.length > 0, approved: !!focusDay0 && focusDay0.approval !== "pending", skipped: !!focus?.followups.some((f) => f.n === 2 && Date.parse(f.dueAt) <= nowMs), replied: !!focus?.repliedAt }}
+          <Steps state={{ sent: everything.length > 0, approved: !!focusDay0 && focusDay0.approval !== "pending", skipped: !!focus?.followups.some((f) => f.n === 2 && Date.parse(f.dueAt) <= nowMs), replied: !!focus && hasReplied(focus) }}
             canReset={everything.length > 0 || ownRules || s?.rules.sendMode === "auto"}
             approval={approval} approveName={toApprove?.c.name ?? null} onApprove={() => toApprove?.f && decide(toApprove.c, toApprove.f, "approve")}
+            dueDay={dueNow ? ([0, 2, 5][dueNow.n - 1] ?? null) : null} onApproveDue={() => focus && dueNow && decide(focus, dueNow, "approve")}
             replyName={replyTo?.name ?? null}
             waiting={!!focus && !focus.repliedAt && focus.followups.some((f) => f.state === "scheduled")}
             stoppedByReply={!!focus?.repliedAt && focus.followups.some((f) => f.state !== "sent")} busy={busy} nextDay={nextUp} onSkip={() => skip()} onSkipNext={() => nextUp !== null && replyTo && skip({ next: nextUp, contactId: replyTo.id })} onReply={() => replyTo && reply(replyTo)} onReset={reset} />
@@ -295,6 +312,12 @@ export function Demo({ presets }: { presets: Preset[] }) {
               Demo clock <span className="num text-text">{s ? clockDay(s.now) : "…"}</span>{days > 0 ? ` (${days} days ahead)` : ""}
             </p>
           </div>
+          {(toApproveCount > 0 || newCount > 0) && (
+            <p data-board-summary className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem] font-semibold">
+              {toApproveCount > 0 && <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-full bg-amber" />{toApproveCount} need{toApproveCount === 1 ? "s" : ""} your approval</span>}
+              {newCount > 0 && <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-full bg-accent" />{newCount} new update{newCount === 1 ? "" : "s"}</span>}
+            </p>
+          )}
         </div>
 
         {s && s.mocked.length > 0 && (
@@ -322,7 +345,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
           {/* A contact's card appears once the ball reaches Match (where the contact is made); spam once Read has
               said so. Until then the message shows as being processed. */}
           {[...(s?.pending ?? []), ...waiting.flatMap((c) => c.messages), ...early].map((m) => <PendingCard key={m.id} m={m} shown={shownOf(m)} />)}
-          {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} onDecide={decide} busy={busy} recordOnly={s.recordOnly} sendMode={s.rules.sendMode} />)}
+          {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} replied={hasReplied(c)} onDecide={decide} busy={busy} recordOnly={s.recordOnly} isNew={seen.isNew(c)} onSeen={seen.markSeen} />)}
           {s && <Filtered list={s.filtered.filter((m) => shownOf(m) >= 1)} onNotSpam={notSpam} busy={busy} />}
         </div>
       </section>

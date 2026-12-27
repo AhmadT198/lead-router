@@ -164,7 +164,7 @@ async function dedupe(l: LeadRow, msg: MessageRow, tenant: TenantInfo, who: Iden
   const release = await getDeps().lock.acquire([dedupeLockKey(tenant.id, msg.sandboxId)], { ttlMs: 10_000, waitMs: 30_000 });
   try {
     const match = decideMatch(who, await candidates(msg.tenantId, msg.sandboxId, who));
-    const now = new Date();
+    const now = new Date(Date.now() + (await offsetMs(msg.sandboxId))); // the board's clock, like the due dates
     // One transaction: the contact and the lead's link to it land together, so a retry never re-counts this
     // message as a "reply" from a contact it created itself.
     const linked = await db().$transaction(async (tx) => {

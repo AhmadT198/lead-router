@@ -152,7 +152,7 @@ async function main() {
   const steps = page.getByRole("list", { name: "Demo steps" });
   const lead = page.locator("article", { has: page.getByRole("heading", { name: "Demo user 1", level: 3 }) });
   const route = page.getByRole("list", { name: "Pipeline route for your latest inquiry" });
-  const followups = lead.getByRole("region", { name: /Follow-up messages the AI wrote/ });
+  const followups = lead.getByRole("region", { name: "Follow-up messages" });
 
   // a slow drift down through the hero while the intro plays (a still page for 12 s reads as a frozen video)
   await scene("title", async () => { await page.mouse.move(1180, 640, { steps: 10 }); await sleep(900); await smoothScroll(420, Math.max(4000, (durations.title - 0.6) * 1000)); });
@@ -222,6 +222,7 @@ async function main() {
     await moveTo(steps.getByRole("button", { name: "Reply as Demo user 1" }));
     // straight back to the follow-ups: the reply's own route run isn't this scene's subject
     await smoothScroll(followups, 900, 160);
+    await moveTo(followups.locator("[data-decided] > summary")); // decided messages sit in a closed dropdown
     await page.mouse.move(W - 120, H - 140, { steps: 12 });
     await followups.locator('[data-day="5"]').getByText("Cancelled: lead replied").waitFor({ timeout: 30_000 });
     await sleep(500);
@@ -239,11 +240,11 @@ async function main() {
     await moveTo(page.getByRole("tab", { name: "Web form" }));
     await moveTo(page.getByRole("button", { name: /Demo user 1 again, by form/ }));
     await moveTo(page.getByRole("button", { name: "Submit the demo form" }));
-    // the badge already shows from the reply (also a phone match); the new fact is this note about the form message
+    // the card says it in this note about the form message
     const joined = lead.getByText(/web form message .* joined this card/);
     await smoothScroll(lead, 1000, 80); // to the card at once: the merge lands on screen while the line is still playing
     await joined.waitFor({ timeout: 30_000 });
-    log("hook", { name: "merged", box: await box(lead.getByText("Merged, same phone")) });
+    log("hook", { name: "merged", box: await box(joined) });
     await page.mouse.move(W - 120, H - 140, { steps: 15 });
     await sleep(500);
     await punch(joined, { scale: 1.35, hold: 2400 });

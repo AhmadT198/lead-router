@@ -24,6 +24,8 @@ export type Followup = {
   id: string; n: number; dueAt: string; state: "scheduled" | "sent" | "stopped"; sentAt: string | null; stoppedReason: string | null; channel: Channel; text: string;
   /** Require approval: pending until a person approves; Auto-send: approved as drafted. */
   approval: "pending" | "approved" | "rejected";
+  /** When a person approved it (null on Auto-send). */
+  approvedAt: string | null;
   /** The model's draft, when a person edited the text. */
   originalText: string | null;
 };

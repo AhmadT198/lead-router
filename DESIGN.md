@@ -117,15 +117,24 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
   - Then a vertical line of six stations. Each has a name, a few words on its guarantee, its time on the right, and an
     extra where it applies: the tier on Read, "Merged, same phone" on Match, Day 0 / 2 / 5 on Follow-ups.
 - **Docket** (`Board.tsx`), one per contact, summary first:
-  - Display-face name, what they need in one line, and a tier stamp (squared, 1.5 px border).
-  - One status line: "In HubSpot", "Slack alert sent", "Merged, same phone".
-  - The follow-up messages the AI wrote, always on the card: one bordered row per day with its channel, state (Waiting
+  - **Who, and what matters:** display-face name with its tier stamp (squared, 1.5 px border) beside it, then what they need in
+    one line. To the right, behind a hairline, a side list (`dl`): Budget, Timeline, Language, Company, Email, Phone, each
+    an icon and a quiet label with the value in semibold, all values on one left edge. Missing ones are left out. When the
+    card itself is narrow (a container query, not the window), the list moves under the need. Never behind "Show details".
+  - **The bar on top** is the card's only notification: the latest event in words with an icon for its kind (`last-update.ts`,
+    on the board's clock), so nothing is said twice. Amber (`--amber`, with the card's border): a message needs approval, and
+    it stays until decided. Green (`--accent-soft`): they wrote back or a follow-up went out by itself, until "Mark as seen"
+    (kept in `localStorage`, `seen.ts`). Plain: nothing to do. The bold part says what happened ("Day 2 message needs your
+    approval", "Replied 2 days ago"), the rest what they said or what came before. What the visitor did themselves is never
+    news. Beside "Your leads", a count: "1 needs your approval", "1 new update".
+  - **Where it went,** quiet, beside the Reply button: "In HubSpot", "Slack alert sent".
+  - The follow-up messages the AI wrote. One decision at a time: a message asks for approval on its own day, and only
+    then is it open on the card. The rest sit in a closed dropdown that counts them ("1 sent, 2 to come"). One bordered row per day with its channel, state (Waiting
     for approval in the warm tone with a warm border; Approved or Will send; Sent ✓; Cancelled or Rejected, text struck
-    through), and the full text. Waiting rows carry Approve, Edit and Reject; approved rows that aren't sent yet carry
-    Edit and Cancel. Edit swaps the text for a textarea ("Save and approve" or "Save"), and an edited row offers
+    through), and the full text. Waiting rows carry Approve, Edit and Reject; rows still to come carry
+    Edit and Cancel, never Approve. Edit swaps the text for a textarea ("Save and approve" or "Save"), and an edited row offers
     "Edited by you · see the AI's draft". Counted in demo days.
-  - "Reply as …", then a `details` ("Show details") holding the contact line, Budget / Timeline / Language and the
-    messages with their mini route (`Rail.tsx`). Two levels, no more.
+  - "Reply as …" until the lead has replied or written again, then a `details` ("Show details") holding the messages with their mini route (`Rail.tsx`). Two levels, no more.
   - A lead marked to check: the chip says "Check this lead" instead of a tier whose score means nothing, and a bordered
     list under the name says why. Its follow-ups always wait for approval.
   - Spam is an open list under the board, each message with a "Not spam" button: what the filter hides must stay easy to
