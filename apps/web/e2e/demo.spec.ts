@@ -13,7 +13,7 @@ test("the demo script", async ({ page }) => {
   const steps = page.getByRole("list", { name: "Demo steps" });
   await expect(steps.locator("li[aria-current=step]")).toContainText("Send a lead");
   await expect(page.getByText("No leads yet.")).toBeVisible();
-  await expect(page.getByText(/local mock server/)).toBeVisible(); // says what is a stand-in
+  await expect(page.getByText(/^Local stand-ins, not the real services/)).toBeVisible(); // says what is a stand-in
 
   await page.getByRole("button", { name: /Dental clinic wants a chatbot/ }).click();
   await page.getByRole("button", { name: "Send demo WhatsApp message" }).click();

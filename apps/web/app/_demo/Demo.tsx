@@ -214,6 +214,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
 
   const s = state;
   const standIns = useMemo(() => standInSteps(s), [s?.recordOnly, s?.mocked.join()]);
+  const loadTests = <a href="/scale" className="whitespace-nowrap font-semibold text-accent-text underline underline-offset-2">See load tests here</a>;
   const empty = s && !s.contacts.length && !s.pending.length && !s.filtered.length;
   const ready = (s?.contacts ?? []).filter((c) => c.messages.some((m) => shownOf(m) >= 2));
   const waiting = (s?.contacts ?? []).filter((c) => !ready.includes(c));
@@ -289,7 +290,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
                 <button type="button" className="font-semibold text-accent underline" onClick={() => setLeftTab("rules")}>See the rules</button>
               </p>
             )}
-            <Composer key={composerKey} presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend}
+            <Composer key={composerKey} presets={presets} aiMode={s?.aiMode ?? "mock"} onSend={onSend} ownLeft={s?.ownLeft ?? null}
               freeTextOff={!s ? "" : s.freeTextCode === "turnstile" ? (hasToken ? "" : s.freeTextWhy) /* the check's own problem, if any, shows under the widget */ : s.freeText ? "" : s.freeTextWhy} />
             </div>
             <div role="tabpanel" id="left-panel-rules" aria-labelledby="left-tab-rules" hidden={leftTab !== "rules"}>
@@ -321,14 +322,13 @@ export function Demo({ presets }: { presets: Preset[] }) {
         </div>
 
         {s && s.mocked.length > 0 && (
-          <p className="mt-3 max-w-[75ch] text-sm text-muted">
-            In this build {listOf(s.mocked)} {s.mocked.length === 1 ? "is a" : "are a"} local mock server that answers like the real {s.mocked.length === 1 ? "one" : "ones"}.
+          <p className="mt-3 max-w-[100ch] text-sm text-muted">
+            Local stand-ins, not the real services: {listOf(s.mocked)}. {loadTests}
           </p>
         )}
         {s?.recordOnly && (
-          <p className="mt-3 max-w-[75ch] text-sm text-muted">
-            Nothing you send here leaves the app. The HubSpot contact, the Slack alert, the sheet row and the follow-ups are kept as records on your board, not sent.
-            {s.aiMode === "recorded" && <> Sample messages replay what Gemini answered when they were recorded; your own messages go to the live model{s.budget ? ` (${s.budget.left} of ${s.budget.limit} left today)` : ""}.</>}
+          <p className="mt-3 max-w-[100ch] text-sm text-muted">
+            Nothing here is really sent.{s.aiMode === "recorded" && " Samples replay saved AI answers; your own messages use live AI."} {loadTests}
           </p>
         )}
         <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-sm font-semibold text-accent-text">{notice}</p>

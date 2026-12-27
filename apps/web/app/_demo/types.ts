@@ -47,7 +47,9 @@ export type DemoState = {
   /** Today's live model calls (null with the mock); free text turns off when none are left. */
   budget: { left: number; limit: number; resetsInS: number } | null; freeText: boolean;
   /** Why messages of your own are off, in a sentence for the page ("" when they're on). */
-  freeTextWhy: string; freeTextCode: "mock" | "no-model" | "budget" | "turnstile" | null;
+  freeTextWhy: string; freeTextCode: "mock" | "no-model" | "budget" | "turnstile" | "used-up" | null;
+  /** Leads of the visitor's own left today (null where there is no limit, as on a local run). */
+  ownLeft: number | null;
   rules: Rules;
   contacts: Contact[]; filtered: Message[]; pending: Message[];
 };

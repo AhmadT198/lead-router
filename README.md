@@ -192,7 +192,8 @@ startup option that the raw SQL and the trigram match rely on.
 **The public demo's guards** (on whenever `VERCEL_ENV` or `DEPLOY_ENV=public` is set):
 - A new visitor passes Cloudflare Turnstile once, before their board exists. A cookie only counts if the server made
   that board, so a hand-made cookie can't skip the check.
-- Per network, per hour: 60 actions, 20 new boards, 30 sample messages and 10 messages of the visitor's own.
+- Each visitor sends 3 leads of their own a day (10 per network); "Start over" doesn't reset it. Samples don't count.
+- Per network, per hour: 60 actions, 20 new boards and 30 sample messages.
 - One daily model budget for the whole app (`DAILY_LLM_CALLS`, default 300: about 150 new leads, at two calls each). The sample messages and "Reply as
   lead" replay answers recorded from Gemini (`pnpm record:ai`, in `fixtures/recordings/extract.json`), so they cost
   nothing while the board's rules are the defaults. The visitor's own text, and any sample under rules the visitor

@@ -16,10 +16,12 @@ const SEND_LABEL: Record<Channel, string> = { whatsapp: "Send demo WhatsApp mess
 export type SendBody = { submissionId: string; channel: Channel; presetId?: string } & Partial<Fields>;
 export type SendOutcome = { ok: boolean; status?: "queued" | "duplicate"; error?: string; field?: string };
 
-export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
+export function Composer({ presets, aiMode, onSend, freeTextOff = "", ownLeft = null }: {
   presets: Preset[]; aiMode: string; onSend: (b: SendBody) => Promise<SendOutcome>;
   /** Why the visitor's own text can't be sent right now (the day's model budget is spent); empty when it can. */
   freeTextOff?: string;
+  /** Leads of their own left today (null: no limit here). */
+  ownLeft?: number | null;
 }) {
   const firstOf = (c: Channel) => presets.find((p) => p.channel === c)?.id ?? null;
   const [channel, setChannel] = useState<Channel>("whatsapp");
@@ -118,7 +120,7 @@ export function Composer({ presets, aiMode, onSend, freeTextOff = "" }: {
           <li>
             <button type="button" onClick={() => writeOwn()} aria-pressed={!presetId} className={ticket(!presetId)}>
               <span className="flex min-w-0 items-center gap-2 font-semibold"><PenLine size={15} aria-hidden /> Write your own</span>
-              <span className="shrink-0 text-xs">{freeTextOff ? "off right now" : "live AI model"}</span>
+              <span className="shrink-0 text-xs">{ownLeft === 0 ? "0 left today" : freeTextOff ? "off right now" : ownLeft !== null ? `live AI · ${ownLeft} left today` : "live AI model"}</span>
             </button>
           </li>
         </ul>
