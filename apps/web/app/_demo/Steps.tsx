@@ -6,16 +6,15 @@ import { Check, CheckCheck, FastForward, MessageSquareReply, RotateCcw } from "l
 
 export type StepsState = { sent: boolean; approved: boolean; skipped: boolean; replied: boolean };
 
-export function Steps({ state, canReset, approval, approveName, onApprove, replyName, dueDay, onApproveDue, waiting, stoppedByReply, nextDay, busy, onSkip, onSkipNext, onReply, onReset }: {
+export function Steps({ state, canReset, approval, approveName, onApprove, replyName, dueDay, onApproveDue, stoppedByReply, nextDay, busy, onSkip, onSkipNext, onReply, onReset }: {
   /** Start over has something to undo: a lead on the board, or rules or a send mode that differ from the start. */
   canReset: boolean;
   /** Require approval is on: a step to approve the day-0 message comes before skipping ahead. */
   approval: boolean; approveName: string | null; onApprove: () => void;
   /** A later message of theirs whose day has come and that waits for approval (null: none). */
   dueDay: number | null; onApproveDue: () => void;
-  /** `waiting`: a lead who hasn't replied has a follow-up still to go, so skipping ahead sends something. */
-  /** `stoppedByReply`: a reply stopped follow-ups that hadn't gone out yet. */
-  state: StepsState; replyName: string | null; waiting: boolean; stoppedByReply: boolean; busy: boolean;
+  /** `stoppedByReply`: a reply stopped (or, just pressed, is about to stop) follow-ups that hadn't gone out yet. */
+  state: StepsState; replyName: string | null; stoppedByReply: boolean; busy: boolean;
   /** The next follow-up day for the lead being replied as (null: none left): its own skip button goes right there. */
   nextDay: number | null; onSkipNext: () => void;
   onSkip: () => void; onReply: () => void; onReset: () => void;
@@ -89,10 +88,7 @@ export function Steps({ state, canReset, approval, approveName, onApprove, reply
           All steps done. {stoppedByReply
             ? "The reply stopped the follow-ups that hadn't gone out yet."
             : "Every follow-up had gone out before the reply, so there was nothing left to stop."}{" "}
-          {waiting
-            ? <>Another lead still has follow-ups to go.
-                <button type="button" className="btn btn-quiet btn-sm" onClick={onSkip} disabled={busy}><FastForward size={16} aria-hidden /> Skip ahead 2 days</button></>
-            : "Send another sample to run it again."}
+          Send another sample to run it again.
         </p>
       )}
       <button type="button" className="btn btn-quiet btn-sm ml-auto" onClick={onReset} disabled={busy || !canReset}>

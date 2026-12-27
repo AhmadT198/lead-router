@@ -13,6 +13,10 @@ The sample business is Demo Studio, a made-up web studio. Every lead in this rep
 **Video (under 3 min, with chapters):** https://lead-router-lilac.vercel.app/video, made with [video/](video/) (a Playwright take of
 the real app, an AI narration voice, ffmpeg).
 
+![The demo after one WhatsApp message: read, matched, sent to HubSpot and Slack, follow-ups drafted, row added to the sheet](apps/web/public/img/demo-route.png)
+
+![The lead's card: score, budget, timeline and phone, and the first reply waiting for approval](apps/web/public/img/lead-card.png)
+
 ## The business case
 
 A small studio gets inquiries in three places. Replies are slow when someone has to notice the message first. The
