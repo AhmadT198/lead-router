@@ -35,6 +35,14 @@ Read this before changing the UI.
   - **Each station carries a few words on what it guarantees.**
   - **When every station is done**, the route says the total ("All six stations in 283 ms"), or just "All six stations done." while stand-ins answer.
   - **Everything around it stays quiet.**
+  - **The page follows the running station** (`followStations`): after a send, one loop keeps the current station in view,
+    with the drawing while both fit, down to the closing line. Its speed carries over from station to station, and it never scrolls past the green section, so no paper shows under it. A wheel,
+    touch, press or key ends it. Reduced motion: it jumps, and only when the station is off screen. "Try the demo" links
+    glide too (`useGlidingLinks`).
+  - **Then on to the card** (`follow-card.ts`): a second after the sixth station the page glides to the card the run left
+    (or its line under spam) and the card glows twice in the ball's amber. It never scrolls when the card is already in
+    view, someone is typing, or the route is off screen, and never on a reload. Reduced motion: it jumps, and one steady
+    highlight fades.
 - **Light-first.** The scene is a studio owner on a laptop in daylight. Dark is its own palette, chosen from the same
   hues, not an inversion.
 
@@ -62,7 +70,6 @@ Two grounds, one set of role names:
 | `--accent` | `#0b6152` | `#6fd0b3` | links, focus ring, done states on paper |
 | `--action` / `--on-action` | ink / paper | `#9be0bf` / `#0c1412` | filled buttons; on ink they flip to paper with ink text |
 | `--chart` | `#0f8a6f` | `#36b08b` | data marks (passes the dataviz validator on `--surface`) |
-| `--shield` | `#1f6b45` | `#7fd6a4` | "Merged, not duplicated" |
 | `--hot` / `--warm` / `--cold` (+ `-soft`) | `#a3301c` / `#7f4a00` / `#3f5560` | `#ff9a85` / `#f2be62` / `#a9bcc6` | tier stamps |
 | `--good` / `--danger` | `#1f6b45` / `#b3261e` | `#7fd6a4` / `#ff7a70` | done checks / errors and the HubSpot limit line |
 
@@ -90,8 +97,9 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
 
 - **Demo band** (`Demo.tsx`): "Try the demo" with a persistent amber-bordered "Demo data · …" badge, one promise line,
   then the **step tracker** (`Steps.tsx`): ① Send a lead → ② Approve the day 0 message (Require approval only) →
-  ③ Skip ahead 2 days → ④ Reply as the lead. The current step
-  is amber-ringed and carries its own button; done steps are filled and checked; "Start over" sits apart on the right.
+  ③ Skip ahead 2 days → ④ Reply as the lead. It shows progress
+  only: the current step is amber-ringed with a link "On the lead's card"; done steps are filled and checked. "Start over"
+  sits apart on the right, and only here.
   On a phone only the current step keeps its words, so the composer's Send still lands on screen after the jump.
 - **Left column tabs**: "Send a lead | Rules", the same underline tabs as the channels, arrow keys move. The Rules tab
   reads "your own" in amber once the board's rules differ from the defaults, and the Send tab says that samples now go
@@ -120,7 +128,7 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
   - **Who, and what matters:** display-face name with its tier stamp (squared, 1.5 px border) beside it, then what they need in
     one line. To the right, behind a hairline, a side list (`dl`): Budget, Timeline, Language, Company, Email, Phone, each
     an icon and a quiet label with the value in semibold, all values on one left edge. Missing ones are left out. When the
-    card itself is narrow (a container query, not the window), the list moves under the need. Never behind "Show details".
+    card itself is narrow (a container query, not the window), the list moves under the need. Never behind the messages button.
   - **The bar on top** is the card's only notification: the latest event in words with an icon for its kind (`last-update.ts`,
     on the board's clock), so nothing is said twice. Amber (`--amber`, with the card's border): a message needs approval, and
     it stays until decided. Green (`--accent-soft`): they wrote back or a follow-up went out by itself, until "Mark as seen"
@@ -134,7 +142,15 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
     through), and the full text. Waiting rows carry Approve, Edit and Reject; rows still to come carry
     Edit and Cancel, never Approve. Edit swaps the text for a textarea ("Save and approve" or "Save"), and an edited row offers
     "Edited by you · see the AI's draft". Counted in demo days.
-  - "Reply as …" until the lead has replied or written again, then a `details` ("Show details") holding the messages with their mini route (`Rail.tsx`). Two levels, no more.
+  - **Next step** (`NextStep.tsx`), on the card of the lead being followed only: a quiet `surface-2` strip under the
+    follow-ups that says what comes next and holds its button (Skip ahead, Reply as …, Send another lead). Every step
+    after "Send" happens here, so nobody scrolls back up. After a press the page moves only if the next button is off
+    screen (`showNext`), and "Send another lead" glides to the composer. Approve, Edit and Reject stay on the message.
+  - On other leads' cards, "Reply as …" once a message was sent to the lead and until they reply or write again, then a full-width bordered button that says what it opens ("See their message and how it was scored"; opening it glides to the messages, closing it back to the whole card) holding the messages, latest first.
+  - **Each message** (`MessageRow.tsx`) reads top down: who and when, their words (the largest text here), "Why this score",
+    then one sentence for what was done with it, built only from what its steps say ("Saved to HubSpot and the Sheet. Slack
+    alerted. Three follow-ups written."). The six steps with their times are behind "See the 6 steps"; where the times come
+    from is said once under them.
   - A lead marked to check: the chip says "Check this lead" instead of a tier whose score means nothing, and a bordered
     list under the name says why. Its follow-ups always wait for approval.
   - Spam is an open list under the board, each message with a "Not spam" button: what the filter hides must stay easy to
@@ -147,8 +163,8 @@ Self-hosted from `app/fonts` via `next/font/local`, so no build fetches fonts. A
 - **FAQ** (`_site/Questions.tsx`): six "What if…?" worries as `<details>` dropdowns, closed until clicked, rows as wide
   as the board (answer text held to 72ch). Each answer is a sentence or two with one measured number, linked to where
   it was measured. A link to a question (the proof strip's `#faq-cost`) opens it (`_site/OpenFromLink.tsx`).
-- **Demo tracker** (`_demo/Steps.tsx`): after all three steps it offers Skip only while a follow-up is still scheduled;
-  a stopped day shows as a dashed tile in the route drawing.
+- **Skip ahead** is offered only while a follow-up is still scheduled; a stopped day shows as a dashed tile in the route
+  drawing.
 - **Page head** (`_site/PageHead.tsx`): the ink title band used by `/scale`, `/n8n`, `/admin` and `/video`.
 - **Charts** (`/scale`):
   - One series each, so no legend.

@@ -1,7 +1,6 @@
-"""Edit the raw take into the final video.
+"""Edit the raw take into the full walkthrough. The site shows the short video instead: see build_short.py.
 
-    python3 video/build.py             ->  video/out/lead-router-demo.mp4 (1920x1080, H.264 + AAC), a poster and chapters
-    python3 video/build.py --publish   ->  copies those three into the site (apps/web)
+    python3 video/build.py   ->  video/out/lead-router-demo.mp4 (1920x1080, H.264 + AAC), a poster and chapters
 
 The edit, as a list of pieces joined end to end:
   1. an opening montage: six quick cuts (frames from the take and the integration screenshots), each with a push-in;
@@ -257,7 +256,7 @@ def main() -> None:
 
     # poster: the closing card, without captions
     run("-ss", f"{out(starts['end']) + 3:.2f}", "-i", str(picture), "-frames:v", "1", "-q:v", "3", str(OUT / "video-poster.jpg"))
-    # chapters (YouTube's format, and for the /video page) + what the checks need
+    # chapters (YouTube's format, and as JSON) + what the checks need
     (OUT / "chapters.json").write_text(json.dumps([{"t": round(t, 1), "title": c} for t, c in chapters], indent=1))
     (OUT / "chapters.txt").write_text("".join(f"{int(t // 60)}:{int(t % 60):02d} {c}\n" for t, c in chapters))
     (WORK / "edit.json").write_text(json.dumps({
@@ -270,18 +269,5 @@ def main() -> None:
     print("chapters:", " | ".join(f"{int(t // 60)}:{int(t % 60):02d} {c}" for t, c in chapters), *(["SHORT: " + ", ".join(short)] if short else []))
 
 
-def publish() -> None:
-    """Copy the video, its poster and its chapters into the site."""
-    web = HERE.parent / "apps" / "web"
-    shutil.copy(OUT / "lead-router-demo.mp4", web / "public" / "lead-router-demo.mp4")
-    shutil.copy(OUT / "video-poster.jpg", web / "public" / "video-poster.jpg")
-    shutil.copy(OUT / "chapters.json", web / "app" / "video" / "chapters.json")
-    print("✓ copied into apps/web")
-
-
 if __name__ == "__main__":
-    import sys
-    if "--publish" in sys.argv:
-        publish()
-    else:
-        main()
+    main()

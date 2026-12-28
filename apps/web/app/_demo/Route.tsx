@@ -5,7 +5,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import type { Contact, Message, Step } from "./types";
-import { CHANNEL_NAME, clockTime, finished, LIVE_TIME, stepTime, STEPS, unscored } from "./format";
+import { CHANNEL_NAME, clockTime, finished, runOf, LIVE_TIME, stepTime, STEPS, unscored } from "./format";
 import { NodeRoute, STOP_OF } from "./NodeRoute";
 import { fmtMs, LIVE_CALL, STAND_IN_NOTE, StandIns } from "./stand-ins";
 
@@ -92,7 +92,7 @@ export function Route({ m, contact, live, onRevealed }: {
   const total = complete && !STEPS.some(({ step }) => standIns.has(step)) ? totalTime(all) : "";
 
   return (
-    <section aria-labelledby="route-h" className="min-w-0">
+    <section aria-labelledby="route-h" className="min-w-0" data-run={m ? runOf(m) : undefined} data-complete={complete}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id="route-h" className="display text-xl">The route</h3>
         <p className="text-sm text-muted">
@@ -107,7 +107,7 @@ export function Route({ m, contact, live, onRevealed }: {
       <NodeRoute
         channel={m?.channel ?? null}
         // A released message ("Not spam") runs the route again from the start.
-        run={m ? `${m.id}${l?.review.some((r) => r.kind === "released") ? ":released" : ""}` : null}
+        run={m ? runOf(m) : null}
         goal={goal}
         complete={!!m && progress >= STEPS.length}
         onLanded={setLanded}
@@ -124,7 +124,7 @@ export function Route({ m, contact, live, onRevealed }: {
         {stations.map((s, i) => <StationItem key={s.label} s={s} last={i === stations.length - 1} lit={!!m && i + 1 < revealed && s.state === "done"} />)}
       </ol>
 
-      <p aria-live="polite" className="mt-4 min-h-[1.5rem] text-sm text-muted">
+      <p aria-live="polite" data-closing className="mt-4 min-h-[1.5rem] text-sm text-muted">
         {complete && <>{total ? <>All six stations in <span className="num text-on-ink">{total}</span>.</> : "All six stations done."} {spam ? "Filtered as spam: no contact, no HubSpot record, no alert, no follow-ups. It still gets its sheet row." : "Below is what it left on your board."}</>}
       </p>
     </section>

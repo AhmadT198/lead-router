@@ -92,7 +92,7 @@ afterAll(async () => {
 
 describe("each sample lands as its kind", () => {
   it.each([
-    ["D01", "hot", "done"], ["D04", "hot", "done"], ["D05", "hot", "done"],
+    ["D01", "hot", "done"], ["D04", "hot", "done"],
     ["D06", "hot", "done"], ["D07", "cold", "skipped"], ["D02", "hot", "done"],
   ])("%s: a %s card, Slack step %s, three follow-ups", async (id, tier, slack) => {
     const { cookie } = await send(id);

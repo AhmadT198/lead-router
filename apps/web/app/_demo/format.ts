@@ -1,4 +1,4 @@
-import type { Channel, Lead, StepName, Tier } from "./types";
+import type { Channel, Lead, Message, StepName, Tier } from "./types";
 
 export const STEPS: { step: StepName; label: string }[] = [
   { step: "extract", label: "Read" },
@@ -77,3 +77,6 @@ export function unscored(l: Pick<Lead, "tier" | "review">): string | null {
   if (l.review.some((r) => r.kind === "released")) return "Marked not spam";
   return l.review.some((r) => r.kind === "not-spam" || r.kind === "unread") ? "Check this lead" : null;
 }
+
+/** One trip along the route: a message released with "Not spam" runs it again. */
+export const runOf = (m: Message) => `${m.id}${m.lead?.review.some((r) => r.kind === "released") ? ":released" : ""}`;

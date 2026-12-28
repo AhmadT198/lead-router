@@ -1,17 +1,18 @@
 // The lead board: one card per contact (not per message), so a second message from the same person lands on the
-// same card as "Merged, not duplicated". Spam sits apart, collapsed.
+// same card. Spam sits apart, collapsed.
 import { useState } from "react";
-import { Building2, CalendarClock, Check, CheckCheck, CheckCircle2, Circle, CircleSlash, Clock, Hourglass, Languages, LoaderCircle, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, Phone, ShieldCheck, TriangleAlert, Undo2, Wallet, X } from "lucide-react";
+import { Building2, CalendarClock, Check, CheckCheck, CheckCircle2, ChevronDown, CircleSlash, Clock, Hourglass, Languages, LoaderCircle, Mail, MessageCircle, MessageSquareReply, PanelTop, PenLine, Phone, TriangleAlert, Undo2, Wallet, X } from "lucide-react";
+import { onMessagesToggle } from "./follow-card";
+import { NextStep, type Next, type NextActions } from "./NextStep";
 import type { Channel, Contact, Followup, Message, Tier } from "./types";
 import { CHANNEL_NAME, clockDay, clockTime, languageName, money, TIER_NAME, unscored } from "./format";
 import { countLine, dayOf, dueIn, lastUpdate, viewOf, type FollowupView, type Update } from "./last-update";
-import { Rail } from "./Rail";
+import { MATCHED_BY, MessageRow } from "./MessageRow";
 
 const ICON: Record<Channel, typeof Mail> = { whatsapp: MessageCircle, form: PanelTop, email: Mail };
 const TIER_CLASS: Record<Tier, string> = {
   hot: "bg-hot-soft text-hot", warm: "bg-warm-soft text-warm", cold: "bg-cold-soft text-cold", spam: "bg-surface-2 text-muted",
 };
-const MATCHED_BY: Record<string, string> = { email: "same email", phone: "same phone", fuzzy: "same name and company" };
 
 export function TierChip({ tier, score }: { tier: Tier; score: number | null }) {
   return (
@@ -29,10 +30,12 @@ type Shown = (m: Message) => number;
 
 export type Decide = (c: Contact, f: Followup, action: "approve" | "edit" | "reject", text?: string) => void;
 
-export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDecide, busy, recordOnly = false, isNew, onSeen }: {
+export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDecide, busy, recordOnly = false, isNew, onSeen, next = null }: {
   c: Contact; now: string; unitSeconds: number; shown: Shown; onReply: (c: Contact) => void; replied: boolean; onDecide: Decide; busy: boolean; recordOnly?: boolean;
   /** Something happened on this card that the visitor hasn't marked as seen yet. */
   isNew: boolean; onSeen: (c: Contact) => void;
+  /** The demo's next step, on the card it is about. */
+  next?: ({ next: Next; place: string | null } & NextActions) | null;
 }) {
   // Each part of the card waits until the route's ball has reached its station (`shown`: stations revealed, in
   // pipeline order: 1 Read, 2 Match, 3 HubSpot, 4 Slack, 5 Follow-ups, 6 Sheet), so the card fills in with the ball.
@@ -69,7 +72,7 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDe
   const working = !scheduled && c.messages.some((m) => m.status !== "failed");
 
   return (
-    <article className="card arrive @container overflow-hidden" aria-labelledby={`c-${c.id}`} data-signal={signal ?? "none"}>
+    <article className="card arrive @container overflow-hidden" aria-labelledby={`c-${c.id}`} data-contact={c.id} data-signal={signal ?? "none"}>
       {update ? <UpdateBar u={update} signal={signal} onSeen={() => onSeen(c)} />
         : working && <div className="card-bar"><LoaderCircle size={18} aria-hidden className="mt-[3px] shrink-0 motion-safe:animate-spin" /><p>Working through the steps</p></div>}
       <div className="p-4 sm:p-5">
@@ -109,8 +112,9 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDe
       )}
       {scheduled && <FollowupList c={c} now={now} unitSeconds={unitSeconds} busy={busy} recordOnly={recordOnly} onDecide={onDecide} />}
 
+      {scheduled && next && <NextStep {...next} name={c.name ?? "the lead"} canReply={canReply(c)} busy={busy} onReply={() => onReply(c)} />}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        {!replied && ( // one reply shows it: another would change nothing on the card
+        {!next && canReply(c) && !replied && ( // one reply shows it: another would change nothing on the card
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onReply(c)} disabled={busy}>
             <MessageSquareReply size={16} aria-hidden /> Reply as {c.name ?? "the lead"}
           </button>
@@ -124,13 +128,17 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDe
         </ul>
       </div>
 
-      <details className="group mt-4 border-t border-line pt-3">
-        <summary className="cursor-pointer text-sm font-semibold text-accent-text">
-          <span className="group-open:hidden">Show details</span><span className="hidden group-open:inline">Hide details</span>
-          <span className="font-normal text-muted"> · {c.messages.length} message{c.messages.length === 1 ? "" : "s"}</span>
+      <details className="group mt-4" onToggle={onMessagesToggle}>
+        <summary data-messages className="flex min-h-[44px] cursor-pointer list-none items-center gap-2.5 rounded-control border border-line-strong px-3.5 py-2 text-[0.9375rem] font-semibold leading-snug transition-colors hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+          <MessageCircle size={18} aria-hidden className="shrink-0 text-accent-text" />
+          <span className="min-w-0 flex-1"><span className="group-open:hidden">See</span><span className="hidden group-open:inline">Hide</span> {messagesLabel(c)}</span>
+          <ChevronDown size={18} aria-hidden className="shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
-        <ol className="mt-4 space-y-6" aria-label="Messages from this contact">
-          {c.messages.map((m) => <MessageRow key={m.id} m={m} shown={shown(m)} />)}
+        <ol className="mt-5 space-y-5" aria-label="Messages from this contact, latest first">
+          {[...c.messages].reverse().map((m) => (
+            <MessageRow key={m.id} m={m} shown={shown(m)} synced={!!c.crmId} recordOnly={recordOnly}
+              label={c.messages.length === 1 ? "Their message" : m === c.messages[0] ? "First message" : m.demoReply ? "Their reply" : "Another message"} />
+          ))}
         </ol>
       </details>
       </div>
@@ -138,9 +146,18 @@ export function ContactCard({ c, now, unitSeconds, shown, onReply, replied, onDe
   );
 }
 
+/** What opening a card's messages shows: what they wrote, and the AI's reason when it scored them. */
+function messagesLabel(c: Contact) {
+  const n = c.messages.length, scored = c.messages.some((m) => m.lead?.tier && !unscored(m.lead));
+  return `their ${n === 1 ? "message" : `${n} messages`}${scored ? ` and how ${n === 1 ? "it was" : "they were"} scored` : ""}`;
+}
+
 const UPDATE_ICON = { reply: MessageSquareReply, sent: CheckCircle2, approved: Clock, waiting: Hourglass, none: CircleSlash } as const;
 
 export type Signal = "action" | "news" | null;
+
+/** The lead can write back only once we have written to them: before the first message goes out there is nothing to answer. */
+export const canReply = (c: Contact) => c.followups.some((f) => f.state === "sent");
 
 /** What a card asks of the visitor: a message to approve, news they haven't seen, or nothing. Only once its follow-ups show. */
 export function signalOf(c: Contact, now: string, isNew: boolean, shown: Shown): Signal {
@@ -265,33 +282,10 @@ function FollowupItem({ c, f, view, busy, recordOnly, due, onDecide }: { c: Cont
   );
 }
 
-export function MessageRow({ m, shown }: { m: Message; shown: number }) {
-  const Icon = ICON[m.channel];
-  const l = m.lead;
-  return (
-    <li className="arrive">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <Icon size={14} aria-hidden />
-        <span>{CHANNEL_NAME[m.channel]}</span>
-        <span aria-hidden>·</span>
-        <time className="num" dateTime={m.receivedAt}>{clockTime(m.receivedAt)}</time>
-        {l?.merged && shown >= 2 && (
-          <span className="chip stamp-in bg-shield-soft text-shield">
-            <ShieldCheck size={14} aria-hidden /> Merged, not duplicated{l.mergedBy ? ` · ${MATCHED_BY[l.mergedBy] ?? l.mergedBy}` : ""}
-          </span>
-        )}
-      </div>
-      <blockquote className="mt-1.5 break-words text-[0.9375rem] leading-relaxed" dir="auto">{m.body}</blockquote>
-      {l?.reason && shown >= 1 && <p className="mt-1 text-sm text-muted">{l.reason}</p>}
-      <div className="mt-3"><Rail steps={m.steps} shown={shown} tier={l?.tier ?? null} /></div>
-    </li>
-  );
-}
-
 export function PendingCard({ m, shown }: { m: Message; shown: number }) {
   return (
     <article className="card arrive p-4 sm:p-6" aria-label={`New ${CHANNEL_NAME[m.channel]} message, being processed`}>
-      <ol><MessageRow m={m} shown={shown} /></ol>
+      <ol><MessageRow m={m} shown={shown} label="New message" /></ol>
     </article>
   );
 }
@@ -304,7 +298,7 @@ export function Filtered({ list, onNotSpam, busy }: { list: Message[]; onNotSpam
       <p className="mt-1 max-w-[75ch] text-sm text-muted">The AI called these spam, and the message itself reads like a sales pitch or a scam. They get no CRM record, no alert and no follow-ups, unless you say otherwise.</p>
       <ul className="mt-3 divide-y divide-line">
         {list.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 text-sm">
+          <li key={m.id} data-filtered={m.id} className="-mx-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 py-3 text-sm">
             <div className="min-w-0 flex-1 basis-60">
               <span className="text-xs text-muted">{m.fromName ? `${m.fromName} · ` : ""}{CHANNEL_NAME[m.channel]} · {clockTime(m.receivedAt)}</span>
               <p className="break-words" dir="auto">{m.body}</p>

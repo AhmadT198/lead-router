@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { BURST, HUBSPOT_BUDGET, HUBSPOT_CHECK, HUBSPOT_LIMIT, KILL, MEASURED_ON, REAL, RUNS } from "../_site/proof";
 import { PageHead, SectionHead } from "../_site/PageHead";
 
-export const metadata: Metadata = { title: "Load tests" };
+export const metadata: Metadata = {
+  title: "Load tests",
+  description: "1,000 made-up inquiries in 10 seconds through the real Gemini, HubSpot, Slack and Google Sheets: what arrived, how long it took and what went wrong. Plus crash and scaling tests on stand-ins.",
+};
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 

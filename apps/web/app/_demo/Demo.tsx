@@ -4,13 +4,15 @@
 // not at all while the tab is hidden.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Contact, DemoState, Followup, Message, Preset } from "./types";
-import { clockDay, finished, STEPS } from "./format";
+import { clockDay, finished, runOf, STEPS } from "./format";
 import { Composer, type SendBody, type SendOutcome } from "./Composer";
+import { followStations, glideTo, runOnRoute, showNext, useFollowCard, useGlidingLinks } from "./follow-card";
+import type { Next } from "./NextStep";
 import { ContactCard, Filtered, PendingCard, signalOf } from "./Board";
 import { Route } from "./Route";
 import { useSeen } from "./seen";
 import { Rules, type RulesBody } from "./Rules";
-import { Steps } from "./Steps";
+import { progress, Steps } from "./Steps";
 import { standInSteps, StandIns } from "./stand-ins";
 import { SITE_KEY, Turnstile } from "./Turnstile";
 
@@ -38,24 +40,32 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const [shown, setShown] = useState<Record<string, number>>({});
   const [composerKey, setComposerKey] = useState(0); // Start over remounts the composer, so its boxes start empty
   const first = useRef(true);
+  const old = useRef(new Set<string>()); // runs already finished when the page opened
   const active = useRef(0); // keep polling fast for a moment after an action, before the worker has picked it up
   const wake = useRef<() => void>(() => undefined); // poll now, instead of after the idle wait already under way
   // The bot check (public deploy, first action only): its token rides along until the server has made the board.
   const token = useRef<string | null>(null);
   const [checkKey, setCheckKey] = useState(0);
   const [checkProblem, setCheckProblem] = useState("");
+  const problem = useRef(checkProblem); // the latest, for post(): once Cloudflare reports a problem there is no point waiting on
+  useEffect(() => { problem.current = checkProblem; }, [checkProblem]);
   const [hasToken, setHasToken] = useState(false); // mirrors `token` so the composer can open once the check passes
   const onToken = useCallback((t: string | null) => { token.current = t; setHasToken(!!t); if (t) setCheckProblem(""); }, []);
 
+  const asked = useRef(0), applied = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       const s = await call<DemoState>("/api/demo/state");
+      if (mine < applied.current) return; // refreshes overlap: a newer one was answered first, so this one is out of date
+      applied.current = mine;
       setState(s);
       setLoadError(false);
       if (first.current) { // what was already on the board when the page opened shows complete, without replaying
         first.current = false;
         const all = [...s.contacts.flatMap((c) => c.messages), ...s.pending, ...s.filtered];
         setShown(Object.fromEntries(all.map((m) => [m.id, finished(m)])));
+        old.current = new Set(all.filter((m) => finished(m) >= STEPS.length).map(runOf));
       }
     } catch { setLoadError(true); }
   }, []);
@@ -113,7 +123,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
     const needs = !!SITE_KEY && (st ? st.needsHumanCheck && (!st.hasBoard || ownMessage) : true);
     if (needs && !token.current) { // say why nothing happens yet, rather than stall in silence
       setNotice("Waiting for Cloudflare's bot check…");
-      for (let i = 0; i < 50 && !token.current; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 150 && !token.current && !problem.current; i++) await new Promise((r) => setTimeout(r, 100));
       setNotice("");
     }
     const r = await call<T>(path, needs ? { ...body, turnstile: token.current } : body);
@@ -132,16 +142,13 @@ export function Demo({ presets }: { presets: Preset[] }) {
   );
 
   async function onSend(b: SendBody): Promise<SendOutcome> {
+    const before = runOnRoute();
     const r = await post<{ ok: boolean; result?: { status: "queued" | "duplicate" }; error?: string; field?: string }>("/api/demo/send", b);
     soon();
     if (r.ok) setFollow(null);
     if (r.ok) setNotice(""); // an old notice ("Board cleared…") no longer describes the board
     void refresh();
-    // On a phone the route is below the composer: bring it into view so the stations can be seen lighting up.
-    if (r.ok && r.result?.status === "queued" && window.matchMedia("(max-width: 1023px)").matches) {
-      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document.getElementById("route-h")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-    }
+    if (r.ok && r.result?.status === "queued") followStations(before);
     return { ok: r.ok, status: r.result?.status, error: r.error, field: r.field };
   }
 
@@ -151,6 +158,9 @@ export function Demo({ presets }: { presets: Preset[] }) {
     catch { setNotice("That didn't go through. Check that the web app is running, then try again."); }
     finally { setBusy(false); }
   }
+
+  const replyToRef = useRef<string | null>(null); // the lead the demo's next step is about
+  const onCard = (id: string | null, part: string) => (id ? document.querySelector<HTMLElement>(`[data-contact="${id}"] ${part}`) : null);
 
   // `next`: to the next follow-up's due time (the day-5 one is three days after day 2), else two days.
   const skip = (to?: { next: number; contactId: string }) => act(
@@ -166,7 +176,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
       return `${to ? `Day ${to.next}` : "Two days later"}: ${sent} follow-up${sent === 1 ? "" : "s"} sent${stopped ? `, ${stopped} stopped because the lead replied` : ""}${
         held ? `, ${held} waiting for your approval below` : ""}.`;
     },
-  );
+  ).then(() => showNext(() => onCard(replyToRef.current, '[data-followup="waiting"]') ?? onCard(replyToRef.current, "[data-next]"), true));
 
   // Leads whose reply was accepted but isn't on their card yet: their Reply buttons go at once, so a second press
   // can't send the same reply twice.
@@ -192,7 +202,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
       if (r.outcome === "sent") return stateRef.current?.recordOnly ? `${what} is approved and recorded (nothing real is sent).` : `${what} is approved and sent.`;
       return `${what} is approved: it goes out on its day.`;
     },
-  );
+  ).then(() => { if (action !== "edit") showNext(() => onCard(c.id, "[data-next]")); });
   async function saveRules(b: RulesBody): Promise<{ ok: boolean; message: string }> {
     setBusy(true);
     try {
@@ -229,6 +239,15 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const newest = everything.reduce<Message | null>((a, m) => (!a || m.createdAt > a.createdAt ? m : a), null);
   const latest = everything.find((m) => m.id === follow) ?? newest;
   const latestContact = latest && s ? s.contacts.find((c) => c.messages.some((x) => x.id === latest.id)) ?? null : null;
+  const runDone = !!latest && routeAt?.id === latest.id && routeAt.n >= STEPS.length && latest.steps.filter((x) => x.state === "done" || x.state === "skipped").length === STEPS.length;
+  // Once all six stations are done, on to the card it left (or its line under "Filtered as spam").
+  useGlidingLinks();
+  useFollowCard({
+    run: latest ? runOf(latest) : null,
+    complete: runDone,
+    known: (r) => old.current.has(r),
+    target: () => document.querySelector<HTMLElement>(latestContact ? `[data-contact="${latestContact.id}"]` : `[data-filtered="${latest?.id}"]`),
+  });
   // Step 3 replies as the latest contact who hasn't replied yet (else the latest one).
   const byRecent = s ? [...s.contacts].sort((a, b) => b.lastInboundAt.localeCompare(a.lastInboundAt)) : [];
   const replyTo = byRecent.find((c) => !c.repliedAt) ?? byRecent[0] ?? null;
@@ -239,6 +258,7 @@ export function Demo({ presets }: { presets: Preset[] }) {
   const approval = s?.rules.sendMode === "approval";
   // The tracker's steps are this lead's own, so a second lead starts from step 2 instead of inheriting the first's.
   const focus = replyTo;
+  replyToRef.current = focus?.id ?? null;
   const focusDay0 = focus?.followups.find((f) => f.n === 1);
   // On Require approval: a later message whose day has come, for the reply step to offer before (or instead of) the reply.
   const dueNow = approval && focus && !focus.repliedAt ? focus.followups.filter((f) => f.n > 1 && f.state === "scheduled" && f.approval === "pending" && Date.parse(f.dueAt) <= nowMs).sort((a, b) => a.n - b.n)[0] : undefined;
@@ -247,8 +267,24 @@ export function Demo({ presets }: { presets: Preset[] }) {
   // Rules only change what the live AI does: with the stand-in, or no model at all, editing them would change nothing.
   const rulesLocked = s?.freeTextCode === "mock" ? "These rules steer the live AI, and this setup runs a rule-based stand-in instead, so they can't change anything here. The sending switch below still works."
     : s?.freeTextCode === "no-model" ? "These rules steer the live AI, and no AI model is set up here, so they can't change anything. The sending switch below still works." : "";
-  // The day-0 message the tracker asks to approve: the lead it would reply as, if theirs is still waiting.
-  const toApprove = approval && focus && focusDay0?.state === "scheduled" && focusDay0.approval === "pending" && focus.messages.some((m) => shownOf(m) >= 5) ? { c: focus, f: focusDay0 } : undefined; // once its card shows the follow-ups
+  const at = { sent: everything.length > 0, approved: !!focusDay0 && focusDay0.approval !== "pending", skipped: !!focus?.followups.some((f) => f.n === 2 && Date.parse(f.dueAt) <= nowMs), replied: !!focus && hasReplied(focus) };
+  const { keys, current } = progress(at, approval);
+  const place = current > 0 ? `step ${current + 1} of ${keys.length}` : null;
+  /** What the lead's own card offers next; null on the cards the demo isn't about right now. */
+  const nextOf = (c: Contact): Next | null => {
+    if (hasReplied(c)) {
+      const mine = latestContact?.id === c.id;
+      if ((mine && !runDone) || (!c.repliedAt && justReplied.includes(c.id))) return { kind: "answering" };
+      return mine || c.id === focus?.id ? { kind: "finished", stopped: c.followups.some((f) => f.state !== "sent") } : null;
+    }
+    if (c.id !== focus?.id) return null;
+    if (focusDay0?.state === "scheduled" && focusDay0.approval === "pending") return { kind: "approve" };
+    if (!at.skipped) return { kind: "skip" };
+    return { kind: "reply", dueDay: dueNow ? ([0, 2, 5][dueNow.n - 1] ?? null) : null, nextDay: nextUp };
+  };
+  // Up to the composer, for the next lead.
+  const toComposer = () => { setLeftTab("send"); requestAnimationFrame(() => { const el = document.getElementById("left-panel-send"); if (el) void glideTo(el); }); };
+  const focusReady = !!focus && focus.messages.some((m) => shownOf(m) >= 5); // its card shows the follow-ups
 
   return (
     <StandIns.Provider value={standIns}>
@@ -260,12 +296,8 @@ export function Demo({ presets }: { presets: Preset[] }) {
             <span className="chip border border-amber text-on-ink">{s?.recordOnly ? "Demo data · nothing real is sent" : "Demo data · sample leads only"}</span>
           </div>
           <p className="mt-1 max-w-[62ch] text-muted">Send a sample lead and watch it run through six steps. Takes about a minute.</p>
-          <Steps state={{ sent: everything.length > 0, approved: !!focusDay0 && focusDay0.approval !== "pending", skipped: !!focus?.followups.some((f) => f.n === 2 && Date.parse(f.dueAt) <= nowMs), replied: !!focus && hasReplied(focus) }}
-            canReset={everything.length > 0 || ownRules || s?.rules.sendMode === "auto"}
-            approval={approval} approveName={toApprove?.c.name ?? null} onApprove={() => toApprove?.f && decide(toApprove.c, toApprove.f, "approve")}
-            dueDay={dueNow ? ([0, 2, 5][dueNow.n - 1] ?? null) : null} onApproveDue={() => focus && dueNow && decide(focus, dueNow, "approve")}
-            replyName={replyTo?.name ?? null}
-            stoppedByReply={!!focus && hasReplied(focus) && focus.followups.some((f) => f.state !== "sent")} busy={busy} nextDay={nextUp} onSkip={() => skip()} onSkipNext={() => nextUp !== null && replyTo && skip({ next: nextUp, contactId: replyTo.id })} onReply={() => replyTo && reply(replyTo)} onReset={reset} />
+          <Steps state={at} canReset={everything.length > 0 || ownRules || s?.rules.sendMode === "auto"} approval={approval} replyName={replyTo?.name ?? null} busy={busy}
+            onGo={focusReady ? () => showNext(() => onCard(focus.id, "")) : null} onReset={reset} />
         </div>
         <div className="wrap mt-4 grid gap-x-12 sm:mt-6 gap-y-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
           <div>
@@ -344,7 +376,8 @@ export function Demo({ presets }: { presets: Preset[] }) {
           {/* A contact's card appears once the ball reaches Match (where the contact is made); spam once Read has
               said so. Until then the message shows as being processed. */}
           {[...(s?.pending ?? []), ...waiting.flatMap((c) => c.messages), ...early].map((m) => <PendingCard key={m.id} m={m} shown={shownOf(m)} />)}
-          {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} replied={hasReplied(c)} onDecide={decide} busy={busy} recordOnly={s.recordOnly} isNew={seen.isNew(c)} onSeen={seen.markSeen} />)}
+          {s && ready.map((c) => <ContactCard key={c.id} c={c} now={s.now} unitSeconds={s.unitSeconds} shown={shownOf} onReply={reply} replied={hasReplied(c)} onDecide={decide} busy={busy} recordOnly={s.recordOnly} isNew={seen.isNew(c)} onSeen={seen.markSeen}
+            next={((n) => n && { next: n, place, onSkip: () => skip(), onSkipNext: () => nextUp !== null && skip({ next: nextUp, contactId: c.id }), onAgain: toComposer })(nextOf(c))} />)}
           {s && <Filtered list={s.filtered.filter((m) => shownOf(m) >= 1)} onNotSpam={notSpam} busy={busy} />}
         </div>
       </section>

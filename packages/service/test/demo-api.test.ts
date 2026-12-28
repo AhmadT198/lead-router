@@ -3,7 +3,7 @@
 //   - one visitor never sees or replies as another visitor's leads
 //   - the same submission twice is one message ("duplicate"), a preset twice from one person is merged
 //   - the whole demo script: send, merge, skip ahead, reply, the rest stopped; reset clears the board
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { InboundMessage, LeadExtraction } from "@lr/core";
 import { closeDb, db } from "@lr/db";
 import fixtures from "../../../fixtures/demo-samples.json" with { type: "json" };
@@ -55,6 +55,19 @@ afterAll(async () => {
   await closeDeps();
   await closeQueue();
   await closeDb();
+});
+
+describe("the board while a lead is moving", () => {
+  it("a lead that gets its contact while the board is being read is never missing from it", async () => {
+    const r = await demoSendPost(post("send", { submissionId: crypto.randomUUID(), channel: "whatsapp", presetId: "D01" }));
+    const c = cookieOf(r)!, { result } = (await r.json()) as { result: { messageId: string } };
+    const table = db().inboundMessage, read = table.findMany.bind(table);
+    const spy = vi.spyOn(table, "findMany").mockImplementationOnce(((a: Parameters<typeof read>[0]) => runLead(result.messageId).then(() => read(a))) as never);
+    const s = await state(c);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect([...s.pending, ...s.contacts.flatMap((x) => x.messages)]).toHaveLength(1);
+  });
 });
 
 describe("the sandbox cookie", () => {

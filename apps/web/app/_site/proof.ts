@@ -27,7 +27,7 @@ export const RUNS = [
 ] as const;
 
 export const HUBSPOT_LIMIT = 100; // per rolling 10 s, enforced by the mock with 429s
-/** `pnpm hubspot:check` against a real free HubSpot account: 5 fake messages, read back, 13 checks. */
+/** `pnpm real:check` against a real free HubSpot account, Slack channel and Google Sheet: 5 fake messages, read back, 18 checks. */
 export const HUBSPOT_CHECK = { on: "22 Dec 2026", messages: 5, checks: 18, medianMs: (timings as { hubspot: { medianMs: number } }).hubspot.medianMs } as const;
 export const HUBSPOT_BUDGET = 90; // what the workers allow themselves, shared in Redis
 

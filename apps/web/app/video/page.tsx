@@ -1,24 +1,23 @@
 import type { Metadata } from "next";
 import { PageHead } from "../_site/PageHead";
-import { Player } from "./Player";
 
 export const metadata: Metadata = {
   title: "Video",
-  description: "A lead from WhatsApp to the board, the same person on a second channel, follow-ups that stop when they reply, real HubSpot, Slack and Google Sheets, and the load test.",
+  description: "Lead Router in 78 seconds: one lead from WhatsApp to an approved follow-up, the same customer on a second channel, and the 1,000-inquiry test.",
 };
 
 export default function Video() {
   return (
     <>
-      <PageHead title="Lead Router in under three minutes">
+      <PageHead title="Lead Router in 78 seconds">
         <p>
-          A lead from WhatsApp to the board, step by step, follow-ups that stop when the lead replies, the same person merged
-          across channels, what lands in real HubSpot, Slack and Google Sheets, the load test and the n8n edition. Narrated,
-          with captions. All the data is made up.
+          One lead from first message to follow-up, the same customer writing twice, and a thousand inquiries in ten seconds.
+          Narrated, with captions. All the customers are made up.
         </p>
       </PageHead>
       <div className="wrap pb-16 pt-10">
-        <Player />
+        <video className="h-auto w-full rounded-panel border border-line" src="/lead-router-90s.mp4" poster="/video-short-poster.jpg"
+          aria-label="Lead Router in 78 seconds" width={1920} height={1080} controls playsInline preload="metadata" />
         <div className="mt-6 flex flex-wrap gap-3">
           <a className="btn btn-primary" href="/#demo">Try the demo</a>
           <a className="btn btn-secondary" href="https://github.com/AhmadT198/lead-router">Read the code</a>

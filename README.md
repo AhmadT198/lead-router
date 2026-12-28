@@ -10,7 +10,7 @@ Both pass the same 20-lead test suite.
 The sample business is Demo Studio, a made-up web studio. Every lead in this repo is fake; the demo's samples are named "Demo user 1" and so on.
 
 **Live demo:** https://lead-router-lilac.vercel.app (Vercel, QStash, Supabase; nothing you send there leaves the app).
-**Video (under 3 min, with chapters):** https://lead-router-lilac.vercel.app/video, made with [video/](video/) (a Playwright take of
+**Video (78 seconds):** https://lead-router-lilac.vercel.app/video, made with [video/](video/) (a Playwright take of
 the real app, an AI narration voice, ffmpeg).
 
 ![The demo after one WhatsApp message: read, matched, sent to HubSpot and Slack, follow-ups drafted, row added to the sheet](apps/web/public/img/demo-route.png)
@@ -73,7 +73,7 @@ returns 429s above the real limit.
 
 ## Two editions, and when to use which
 
-**n8n edition** ([n8n/](n8n/)): one 36-node workflow. Fine for a few dozen inquiries a day, and easy for a
+**n8n edition** ([n8n/](n8n/)): one 40-node workflow. Fine for a few dozen inquiries a day, and easy for a
 non-developer to change. Setup: [n8n/SETUP.md](n8n/SETUP.md). Where it stops being enough:
 [n8n/WHEN-TO-MOVE-OFF-N8N.md](n8n/WHEN-TO-MOVE-OFF-N8N.md).
 
@@ -92,6 +92,27 @@ expensive.
 | Visibility | Execution log | OpenTelemetry traces, Prometheus metrics, a Grafana dashboard |
 
 ## How a lead flows (production edition)
+
+```mermaid
+flowchart LR
+  wa[WhatsApp] --> intake
+  form[Web form] --> intake
+  mail[Email] --> intake
+  intake["Intake API<br/>checks the caller, drops repeats"] --> pg[("Postgres<br/>messages, contacts, outbox")]
+  intake --> queue[["Queue<br/>BullMQ or QStash"]]
+  queue --> worker["Worker<br/>six steps, each recorded"]
+  worker <--> pg
+  worker <--> ai["AI model<br/>reads, then drafts"]
+  worker <--> redis[("Redis<br/>shared HubSpot budget")]
+  worker --> hubspot["HubSpot<br/>contact and deal"]
+  worker --> slack["Slack alert<br/>hot leads and ones to check"]
+  worker --> sheet[Google Sheet row]
+  worker --> follow["Follow-ups<br/>day 0, 2 and 5"]
+  worker --> dead["Dead letters<br/>jobs that failed every retry"]
+```
+
+What the diagram leaves out: code checks every AI answer before it is used ([below](#the-safety-net-around-the-ai)), and a reply on any
+channel stops the follow-ups that haven't gone out. The demo's own paths are in [docs/demo-flows.md](docs/demo-flows.md).
 
 1. **Intake** (`/api/intake/whatsapp|form|email`): checks the caller (WhatsApp signature, form honeypot, email
    bearer token), stores the message once, queues one job and answers. No model call on the request path.

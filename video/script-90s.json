@@ -1,0 +1,20 @@
+{
+ "title": "Lead Router in 90 seconds",
+ "lines": [
+  {"id": "p_problem", "say": "A customer messages you on WhatsApp. Another fills in your web form. A third sends an email. Miss one, and that job may be gone."},
+  {"id": "p_catch", "say": "Leed Router catches all three. Here's a demo, with made-up customers.", "caption": "Lead Router catches all three. Here's a demo, with made-up customers."},
+  {"id": "p_send", "say": "A dental clinic wants a chatbot. Two thousand dollars, as soon as possible."},
+  {"id": "p_read", "say": "The AI reads it, and scores it eighty-five out of a hundred."},
+  {"id": "p_slack", "say": "That's a hot lead, so your team gets a Slack alert."},
+  {"id": "p_hubspot", "say": "The clinic goes into HubSpot, and your Google Sheet."},
+  {"id": "p_drafts", "say": "It also writes your follow-ups, for today, day two and day five."},
+  {"id": "p_approve", "say": "Nothing goes out until you approve it."},
+  {"id": "p_skip", "say": "Two days pass with no answer, so you approve the next one."},
+  {"id": "p_reply", "say": "Then the clinic writes back, and the last one is cancelled. Nobody gets chased after they've replied."},
+  {"id": "p_merge", "say": "Later, they fill in your web form too. Same phone number, so it's still one customer, on one card."},
+  {"id": "p_busy", "say": "What about a busy day? We sent a thousand made-up inquiries in ten seconds, through the real Gemini, HubSpot, Slack and Google Sheets."},
+  {"id": "p_result", "say": "Every message was read and logged, and nothing was sent twice."},
+  {"id": "p_mistake", "say": "The AI wrongly called twenty-five real requests spam, so now the code checks its answer."},
+  {"id": "p_end", "say": "Try it yourself. The link is on screen."}
+ ]
+}
