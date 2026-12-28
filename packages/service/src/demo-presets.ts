@@ -3,12 +3,12 @@
 import samples from "../../../fixtures/demo-samples.json" with { type: "json" };
 
 export type Fixture = { id: string; message: { channel: "form" | "whatsapp" | "email"; from: { name?: string; email?: string; phone?: string }; body: string } };
+// English only: the board has no translation yet. The Spanish sample (D05) stays in the fixtures and recordings, unlisted.
 export const PRESETS: { id: string; label: string }[] = [
   { id: "D01", label: "Dental clinic wants a chatbot" },
   { id: "D03", label: "Followers offer (spam)" },
   { id: "D04", label: "Law firm, intake automation" },
   { id: "D02", label: "Demo user 1 again, by form" },
-  { id: "D05", label: "Café, in Spanish" },
   { id: "D06", label: "Realty agency website" },
   { id: "D07", label: "One-line price question" },
 ];

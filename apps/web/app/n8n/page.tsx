@@ -4,7 +4,10 @@ import { RACE } from "../_site/proof";
 import workflow from "../../../../n8n/lead-router.workflow.json" with { type: "json" };
 import recording from "../../../../n8n/run-recording.json" with { type: "json" };
 
-export const metadata: Metadata = { title: "n8n edition" };
+export const metadata: Metadata = {
+  title: "n8n edition",
+  description: "The same lead intake built as one n8n workflow: every node, one recorded run, and where it differs from the production version.",
+};
 
 const KIND: Record<string, string> = {
   webhook: "Webhook", code: "Code", respondToWebhook: "Respond", removeDuplicates: "Remove duplicates", chainLlm: "LLM chain",

@@ -47,7 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="wrap flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-6 text-sm text-muted">
             <p>Demo Studio is a made-up business, and every lead here is fake.</p>
             <p className="flex flex-wrap gap-x-5 gap-y-1">
-              <a className="text-accent-text underline" href="/video">Watch the 3-minute video</a>
+              <a className="text-accent-text underline" href="/video">Watch the video</a>
               <a className="text-accent-text underline" href="https://github.com/AhmadT198/lead-router">Source on GitHub</a>
               <a className="text-accent-text underline" href="https://github.com/AhmadT198">Built by Ahmad Tamer</a>
             </p>

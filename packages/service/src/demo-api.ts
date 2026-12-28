@@ -202,16 +202,16 @@ export async function demoState(sandboxId: string, net = "unknown") {
   const off = await offsetMs(sandboxId);
   const rules = await boardRules(sandboxId);
   const custom = !(rules.scoringDefault && rules.writingDefault);
-  const [messages, contacts] = await Promise.all([
-    db().inboundMessage.findMany({ // the newest 200, then oldest first for display
-      where: { sandboxId }, orderBy: { createdAt: "desc" }, take: 200,
-      include: { lead: { include: { steps: true } } },
-    }).then((rows) => rows.reverse()),
-    db().contact.findMany({
-      where: { sandboxId }, orderBy: { lastInboundAt: "desc" }, take: 100,
-      include: { followups: { orderBy: { n: "asc" } } },
-    }),
-  ]);
+  // Messages first, then contacts, not both at once: a lead that got its contact in between would be on neither list,
+  // and the board would go blank for one refresh. A contact always exists before a lead points at it.
+  const messages = (await db().inboundMessage.findMany({ // the newest 200, then oldest first for display
+    where: { sandboxId }, orderBy: { createdAt: "desc" }, take: 200,
+    include: { lead: { include: { steps: true } } },
+  })).reverse();
+  const contacts = await db().contact.findMany({
+    where: { sandboxId }, orderBy: { lastInboundAt: "desc" }, take: 100,
+    include: { followups: { orderBy: { n: "asc" } } },
+  });
 
   const view = (m: (typeof messages)[number]) => {
     const l = m.lead;

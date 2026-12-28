@@ -89,10 +89,19 @@ async function main() {
     const y = typeof locatorOrY === "number" ? locatorOrY
       : await locatorOrY.evaluate((el, o) => el.getBoundingClientRect().top + scrollY - o, offset);
     await page.evaluate(async ([to, ms]) => {
+      dispatchEvent(new WheelEvent("wheel")); // takes the page back if it is following the stations
       const from = scrollY, t = performance.now();
       await new Promise((done) => { const f = (n) => { const k = Math.min(1, (n - t) / ms); const e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
         scrollTo(0, from + (to - from) * e); k < 1 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); });
     }, [y, ms]);
+  }
+  /** Waits until the page has stopped scrolling by itself. */
+  async function settled(still = 600, max = 6000) {
+    const end = Date.now() + max;
+    for (let y = -1, since = Date.now(); Date.now() < end; await sleep(50)) {
+      const n = await page.evaluate(() => scrollY);
+      if (Math.abs(n - y) > 0.5) { y = n; since = Date.now(); } else if (Date.now() - since >= still) return;
+    }
   }
   /** A page change: fade to ink, load, and the init script fades the new page in. */
   let cutAway = 0; // seconds of this scene the edit removes (the ink between "whoosh" + 0.15 and "loaded")
@@ -158,13 +167,13 @@ async function main() {
   await scene("title", async () => { await page.mouse.move(1180, 640, { steps: 10 }); await sleep(900); await smoothScroll(420, Math.max(4000, (durations.title - 0.6) * 1000)); });
 
   // Watches the route from the moment the message is sent: when each station turns done.
-  const lit = [];
+  const lit = [], boxes = []; // boxes: where each station sits when it lights (the page follows the run)
   let watching;
   const watchRoute = async () => {
     const until = Date.now() + 45_000;
     while (lit.length < 6 && Date.now() < until) {
       const n = await route.locator('li[data-state="done"]').count().catch(() => 0);
-      while (lit.length < n) lit.push(now());
+      while (lit.length < n) { boxes.push(await box(route.locator("li").nth(lit.length))); lit.push(now()); }
       await sleep(30);
     }
   };
@@ -189,15 +198,13 @@ async function main() {
 
   await scene("route", async () => {
     log("route_ready");
-    const boxes = [];
-    for (let i = 0; i < 6; i++) boxes.push(await box(route.locator("li").nth(i)));
     await watching;
     if (lit.length < 6) throw new Error(`the route lit only ${lit.length} of 6 stations`);
     lit.forEach((t, i) => events.push({ t, kind: "station", i, box: boxes[i] }));
     await sleep(500);
     await lead.getByText(/Hot lead/).first().waitFor({ timeout: 30_000 });
-    await smoothScroll(lead, 1000, 80);
-    await sleep(600); // the next scene opens on the settled card, not mid-scroll
+    await settled(); // the page glides to the card by itself
+    await sleep(300); // the next scene opens on the settled card, not mid-scroll
   }, 0, false);
 
   await scene("card", async () => {
@@ -215,19 +222,20 @@ async function main() {
   });
 
   await scene("reply", async () => {
-    await smoothScroll(steps, 800, 120);
-    await moveTo(steps.getByRole("button", { name: "Skip ahead 2 days" }));
+    await moveTo(lead.getByRole("button", { name: "Skip ahead 2 days" }));
     await page.getByText(/Two days later:/).waitFor();
     await sleep(700);
-    await moveTo(steps.getByRole("button", { name: "Reply as Demo user 1" }));
-    // straight back to the card: the reply's own route run isn't this scene's subject
-    await smoothScroll(lead, 900, 60);
+    await moveTo(lead.getByRole("button", { name: /^Approve .* day 2/ }));
+    await moveTo(lead.getByRole("button", { name: "Reply as Demo user 1" }));
+    // the reply shows above the card until it joins it; scrolling before that would push the lead's name off screen
+    await lead.locator('[data-last-update="reply"]').waitFor({ timeout: 30_000 });
+    await smoothScroll(lead, 700, 60);
     await moveTo(followups.locator("[data-decided] > summary")); // decided messages sit in a closed dropdown
     await page.mouse.move(W - 120, H - 140, { steps: 12 });
     await followups.locator('[data-day="5"]').getByText("Cancelled: lead replied").waitFor({ timeout: 30_000 });
     await smoothScroll(lead, 500, 60); // the page above may have grown while the reply ran: bar and name back in view
     await sleep(1200);
-    await punch(followups.locator('[data-day="2"]'), { scale: 1.5, hold: 2600 });
+    await punch(followups.locator('[data-day="5"]'), { scale: 1.5, hold: 2600 });
   }, 0.9, true, async () => {
     // the reply runs the route too: let it finish off screen, so the next scene never opens on a half-lit route
     await page.waitForFunction(() => {

@@ -12,11 +12,12 @@ with `.example` domains and `+1 555 01xx` numbers. The test fixtures (`fixtures/
 They should leave believing it is reliable: no inquiry gets lost or doubled, and the follow-ups stop by themselves.
 
 **The primary job on `/`.** Try the demo: send a sample lead, skip ahead two days, reply as the lead. The section is
-labelled as a demo ("Try the demo", a "Demo data" badge) and a three-step tracker always shows the next thing to press.
+labelled as a demo ("Try the demo", a "Demo data" badge). A four-step tracker shows the progress, and the next button sits on
+the lead's card, beside the thing it changes.
 
 **The proof the site shows (all real, all measured):**
-- The first screen: "Your leads, all in one place", then five measured numbers (`apps/web/app/_site/proof.ts`), each
-  linked to its evidence, with a line saying they were measured locally with HubSpot and the model mocked. The token
+- The first screen: "Your leads, all in one place", then five short facts (`apps/web/app/_site/proof.ts`), each
+  linked to its evidence, with a line saying the 1,000-inquiry test used the real services and made-up leads. The token
   number is the live model's own count, stored by `pnpm record:ai` in `fixtures/recordings/extract.json`.
 - The route follows the visitor's inquiry: an isometric node graph (`apps/web/app/_demo/NodeRoute.tsx`) whose
   ball hops to the station reached, beside the six stations as text with their real times from the database.

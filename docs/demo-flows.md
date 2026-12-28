@@ -19,7 +19,7 @@ flowchart TD
   act -- sending switch --> mode{Mode}
   act -- approve, edit, reject --> decide[Follow-up on a card]
   act -- skip ahead --> skip[Clock moves 2 days, or to the lead's next day]
-  act -- reply as the lead --> reply{Has a contact?}
+  act -- reply as the lead --> reply{Has a first message gone out?}
   act -- Start over --> reset[Board, clock, rules and mode back to the start]
 
   rules -- default --> replay[Recorded AI answer]
@@ -55,9 +55,11 @@ flowchart TD
   dueapproved -- yes --> skipsent[Sent once]
   dueapproved -- not approved --> stays[Stays waiting on the card]
 
-  reply -- no, spam only --> norecipient[404, no Reply button]
-  reply -- yes --> cancelled[Unsent day 2 and 5 cancelled, approved or waiting]
+  reply -- no --> norecipient[No Reply button yet; spam never gets one]
+  reply -- yes, and nothing is due --> cancelled[Unsent day 2 and 5 cancelled, approved or waiting]
 ```
+
+The card shows one next step at a time: while a later message is due, it asks for that approval first and Reply waits.
 
 ## Which test covers each box
 
@@ -72,7 +74,7 @@ flowchart TD
 | Spam: filtered list only | S: D03: spam is filtered… |
 | Same person again: merged | S: the same sample twice… merges…; B: the demo script (form, same phone) |
 | Same submission twice | S: a double submit… is one message; B: the demo script (Deliver it again) |
-| Hot: Slack alert / warm or cold: no alert | S: each sample lands as its kind (D01, D04, D05, D06, D07) |
+| Hot: Slack alert / warm or cold: no alert | S: each sample lands as its kind (D01, D04, D06, D07) |
 | Waiting for approval | S: approval › nothing goes out until it is approved, even when due |
 | Approved as drafted (Auto-send) | S: approval › Auto-send: follow-ups are approved as drafted…; B: Auto-send… |
 | Switch to Auto-send / to Require approval | S: approval › switching to Auto-send approves what was waiting… |
